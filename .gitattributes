@@ -1,0 +1,120 @@
+# ============================================================
+# .gitattributes —— 统一行尾与文件类型判定
+#
+# 作用：让「仓库里存什么行尾」由这个文件决定，而不是由每台机器的
+# core.autocrlf 决定。这是 Windows + macOS 混合协作时最重要的一行防线。
+#
+# 为什么需要它：
+#   core.autocrlf=true 会在 checkout 时把文件转成 CRLF，但不同工具
+#   （Unity / VS / IDEA / Git GUI）写回文件时有的保留 CRLF、有的写 LF，
+#   于是 git 认为文件被改了，git status 冒出一堆「假 M」——
+#   内容其实一字未变。那次 filter-branch 报 "You have unstaged changes"
+#   就是这个原因。
+#
+# 加了本文件后，下方列出的文件在仓库内和工作区都固定为 LF，
+# 假 M 从机制上消失。
+# ============================================================
+
+# 默认策略：由 Git 自动判断哪些是文本，并把文本在仓库内统一存为 LF
+* text=auto
+
+# ------------------------------------------------------------
+# Unity 文本资产 —— 强制 LF
+# Unity 自己写这些 YAML 文件时用 LF，固定成 LF 可以避免每次保存都产生 diff
+# ------------------------------------------------------------
+*.meta                text eol=lf
+*.unity               text eol=lf
+*.prefab              text eol=lf
+*.asset               text eol=lf
+*.mat                 text eol=lf
+*.anim                text eol=lf
+*.controller          text eol=lf
+*.overrideController  text eol=lf
+*.physicMaterial      text eol=lf
+*.physicsMaterial2D   text eol=lf
+*.spriteatlas         text eol=lf
+*.spriteatlasv2       text eol=lf
+*.shadergraph         text eol=lf
+*.shadersubgraph      text eol=lf
+*.asmdef              text eol=lf
+*.asmref              text eol=lf
+*.inputactions        text eol=lf
+*.lighting            text eol=lf
+*.preset              text eol=lf
+*.renderTexture       text eol=lf
+*.terrainlayer        text eol=lf
+
+# ------------------------------------------------------------
+# 源码与配置 —— 强制 LF
+# ------------------------------------------------------------
+*.cs     text eol=lf
+*.shader text eol=lf
+*.cginc  text eol=lf
+*.hlsl   text eol=lf
+*.compute text eol=lf
+*.java   text eol=lf
+*.xml    text eol=lf
+*.json    text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.md      text eol=lf
+*.txt     text eol=lf
+*.sql     text eol=lf
+*.sh      text eol=lf
+*.bat     text eol=crlf
+*.cmd     text eol=crlf
+.gitignore     text eol=lf
+.gitattributes text eol=lf
+.editorconfig  text eol=lf
+.githooks/*    text eol=lf
+
+# ------------------------------------------------------------
+# 二进制文件 —— 禁止行尾转换，禁止文本 diff / 合并
+# 不标记的话，git 会尝试按文本处理，可能损坏文件或让 diff 变成乱码
+# ------------------------------------------------------------
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.bmp       binary
+*.tga       binary
+*.psd       binary
+*.exr       binary
+*.hdr       binary
+*.tif       binary
+*.tiff      binary
+*.ico       binary
+*.fbx       binary
+*.FBX       binary
+*.blend     binary
+*.3ds       binary
+*.max       binary
+*.wav       binary
+*.mp3       binary
+*.ogg      binary
+*.aif       binary
+*.aiff      binary
+*.ttf       binary
+*.otf       binary
+*.dll       binary
+*.so        binary
+*.dylib     binary
+*.a         binary
+*.lib       binary
+*.exe       binary
+*.apk       binary
+*.aab       binary
+*.jar       binary
+*.aar       binary
+*.unitypackage binary
+*.zip       binary
+*.7z        binary
+*.rar       binary
+*.gz        binary
+*.pdf       binary
+*.docx      binary
+*.doc       binary
+*.xlsx      binary
+*.xls       binary
+*.pptx      binary
+*.ppt       binary
