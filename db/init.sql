@@ -1,0 +1,285 @@
+-- =================================================================
+-- 校园室内导航系统 · 数据库初始化脚本
+-- 执行方式：mysql -uroot -p --default-character-set=utf8mb4 < db/init.sql
+-- 或直接在 Navicat / DataGrip 中打开本文件整体运行
+--
+-- 说明：
+--   1. 同时创建 campus_nav（生产）与 campus_nav_test（测试）两个库，
+--      字符集 utf8mb4，排序规则 utf8mb4_general_ci。
+--   2. 建表顺序有外键依赖，不可调整：
+--      t_floor → t_poi / t_beacon → t_user → t_nav_record
+--   3. 脚本会先 DROP 后 CREATE，重复执行会清空数据，勿在生产环境随意重跑。
+--   4. 下方两个库的建表段内容必须保持一致，修改时请同步。
+-- =================================================================
+
+CREATE DATABASE IF NOT EXISTS `campus_nav` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+CREATE DATABASE IF NOT EXISTS `campus_nav_test` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+
+USE `campus_nav`;
+-- =====================================================================
+-- 校园室内导航系统 · 数据库建表脚本
+
+-- 字符集：utf8mb4 / 排序规则：utf8mb4_general_ci
+-- 建表顺序（有外键依赖，不可调整）：
+--   t_floor → t_poi / t_beacon → t_user → t_nav_record
+-- 环境：MySQL 8.0.16+（CHECK 约束需 8.0.16 起才真正生效）
+-- =====================================================================
+
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
+
+DROP TABLE IF EXISTS `t_nav_record`;
+DROP TABLE IF EXISTS `t_beacon`;
+DROP TABLE IF EXISTS `t_poi`;
+DROP TABLE IF EXISTS `t_user`;
+DROP TABLE IF EXISTS `t_floor`;
+
+SET FOREIGN_KEY_CHECKS = 1;
+
+-- ---------------------------------------------------------------------
+-- 1. 楼层表 t_floor
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_floor` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '楼层主键',
+  `building`   VARCHAR(50)     NOT NULL                COMMENT '建筑名称，如：教学楼A',
+  `floor_no`   INT             NOT NULL                COMMENT '楼层号，如：1、-1',
+  `floor_name` VARCHAR(50)     NOT NULL                COMMENT '楼层显示名，如：一楼',
+  `map_width`  DECIMAL(10,3)   NOT NULL DEFAULT 0.000  COMMENT '地图宽度（米）',
+  `map_height` DECIMAL(10,3)   NOT NULL DEFAULT 0.000  COMMENT '地图高度（米）',
+  `created_at` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_building_floor` (`building`, `floor_no`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = '楼层表';
+
+-- ---------------------------------------------------------------------
+-- 2. POI 兴趣点表 t_poi（依赖 t_floor）
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_poi` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'POI 主键',
+  `name`        VARCHAR(100)    NOT NULL                COMMENT 'POI 名称',
+  `category`    VARCHAR(30)     NOT NULL                COMMENT 'POI 分类',
+  `floor_id`    BIGINT UNSIGNED NOT NULL                COMMENT '所属楼层',
+  `x`           DECIMAL(10,3)   NOT NULL                COMMENT 'X 坐标（米）',
+  `y`           DECIMAL(10,3)   NOT NULL                COMMENT 'Y 坐标（米）',
+  `z`           DECIMAL(10,3)   NOT NULL                COMMENT 'Z 坐标（米）',
+  `description` VARCHAR(255)    DEFAULT NULL            COMMENT '描述',
+  PRIMARY KEY (`id`),
+  KEY `idx_poi_floor` (`floor_id`),
+  CONSTRAINT `fk_poi_floor` FOREIGN KEY (`floor_id`) REFERENCES `t_floor` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = 'POI 兴趣点表';
+
+-- ---------------------------------------------------------------------
+-- 3. 信标表 t_beacon（依赖 t_floor）
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_beacon` (
+  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '信标主键',
+  `code`         VARCHAR(20)     NOT NULL                COMMENT '信标编号',
+  `mac`          CHAR(17)        NOT NULL                COMMENT 'MAC 地址，格式 AA:BB:CC:DD:EE:FF',
+  `floor_id`     BIGINT UNSIGNED NOT NULL                COMMENT '所属楼层',
+  `x`            DECIMAL(10,3)   NOT NULL                COMMENT 'X 坐标（米）',
+  `y`            DECIMAL(10,3)   NOT NULL                COMMENT 'Y 坐标（米）',
+  `z`            DECIMAL(10,3)   NOT NULL                COMMENT 'Z 坐标（米）',
+  `status`       TINYINT         NOT NULL DEFAULT 1      COMMENT '状态：0=停用，1=启用',
+  `install_date` DATE            DEFAULT NULL            COMMENT '安装日期，可为空',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_beacon_code` (`code`),
+  UNIQUE KEY `uk_beacon_mac` (`mac`),
+  KEY `idx_beacon_floor` (`floor_id`),
+  CONSTRAINT `fk_beacon_floor` FOREIGN KEY (`floor_id`) REFERENCES `t_floor` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `ck_beacon_status` CHECK (`status` IN (0, 1))
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = '蓝牙信标表';
+
+-- ---------------------------------------------------------------------
+-- 4. 用户表 t_user
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_user` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '用户主键',
+  `username`   VARCHAR(50)     NOT NULL                COMMENT '登录名',
+  `password`   VARCHAR(255)    NOT NULL                COMMENT '密码（建议存 BCrypt 摘要）',
+  `real_name`  VARCHAR(50)     DEFAULT NULL            COMMENT '真实姓名',
+  `role`       TINYINT         NOT NULL                COMMENT '角色：1=普通用户，2=管理员，3=超级管理员',
+  `created_at` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_username` (`username`),
+  CONSTRAINT `ck_user_role` CHECK (`role` IN (1, 2, 3))
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = '用户表';
+
+-- ---------------------------------------------------------------------
+-- 5. 导航记录表 t_nav_record（依赖 t_user / t_poi）
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_nav_record` (
+  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '记录主键',
+  `user_id`      BIGINT UNSIGNED NOT NULL                COMMENT '导航用户',
+  `start_poi_id` BIGINT UNSIGNED DEFAULT NULL            COMMENT '起点 POI（可为空，如从任意位置出发）',
+  `end_poi_id`   BIGINT UNSIGNED DEFAULT NULL            COMMENT '终点 POI（可为空）',
+  `start_x`      DECIMAL(10,3)   DEFAULT NULL            COMMENT '实际起点 X 坐标',
+  `start_z`      DECIMAL(10,3)   DEFAULT NULL            COMMENT '实际起点 Z 坐标',
+  `start_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '开始时间',
+  `end_time`     DATETIME        DEFAULT NULL            COMMENT '结束时间，未结束为空',
+  `status`       TINYINT         NOT NULL                COMMENT '状态：1=进行中，2=已完成，3=已取消',
+  `mileage`      DECIMAL(10,2)   DEFAULT NULL            COMMENT '导航里程（米）',
+  `track`        LONGTEXT                                COMMENT '轨迹点数据（JSON）',
+  PRIMARY KEY (`id`),
+  KEY `idx_nav_user_status` (`user_id`, `status`),
+  KEY `idx_nav_start_poi` (`start_poi_id`),
+  KEY `idx_nav_end_poi` (`end_poi_id`),
+  CONSTRAINT `fk_nav_user` FOREIGN KEY (`user_id`) REFERENCES `t_user` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_nav_start_poi` FOREIGN KEY (`start_poi_id`) REFERENCES `t_poi` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_nav_end_poi` FOREIGN KEY (`end_poi_id`) REFERENCES `t_poi` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `ck_nav_status` CHECK (`status` IN (1, 2, 3))
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = '导航记录表';
+
+USE `campus_nav_test`;
+-- =====================================================================
+-- 校园室内导航系统 · 数据库建表脚本
+
+-- 字符集：utf8mb4 / 排序规则：utf8mb4_general_ci
+-- 建表顺序（有外键依赖，不可调整）：
+--   t_floor → t_poi / t_beacon → t_user → t_nav_record
+-- 环境：MySQL 8.0.16+（CHECK 约束需 8.0.16 起才真正生效）
+-- =====================================================================
+
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
+
+DROP TABLE IF EXISTS `t_nav_record`;
+DROP TABLE IF EXISTS `t_beacon`;
+DROP TABLE IF EXISTS `t_poi`;
+DROP TABLE IF EXISTS `t_user`;
+DROP TABLE IF EXISTS `t_floor`;
+
+SET FOREIGN_KEY_CHECKS = 1;
+
+-- ---------------------------------------------------------------------
+-- 1. 楼层表 t_floor
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_floor` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '楼层主键',
+  `building`   VARCHAR(50)     NOT NULL                COMMENT '建筑名称，如：教学楼A',
+  `floor_no`   INT             NOT NULL                COMMENT '楼层号，如：1、-1',
+  `floor_name` VARCHAR(50)     NOT NULL                COMMENT '楼层显示名，如：一楼',
+  `map_width`  DECIMAL(10,3)   NOT NULL DEFAULT 0.000  COMMENT '地图宽度（米）',
+  `map_height` DECIMAL(10,3)   NOT NULL DEFAULT 0.000  COMMENT '地图高度（米）',
+  `created_at` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_building_floor` (`building`, `floor_no`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = '楼层表';
+
+-- ---------------------------------------------------------------------
+-- 2. POI 兴趣点表 t_poi（依赖 t_floor）
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_poi` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'POI 主键',
+  `name`        VARCHAR(100)    NOT NULL                COMMENT 'POI 名称',
+  `category`    VARCHAR(30)     NOT NULL                COMMENT 'POI 分类',
+  `floor_id`    BIGINT UNSIGNED NOT NULL                COMMENT '所属楼层',
+  `x`           DECIMAL(10,3)   NOT NULL                COMMENT 'X 坐标（米）',
+  `y`           DECIMAL(10,3)   NOT NULL                COMMENT 'Y 坐标（米）',
+  `z`           DECIMAL(10,3)   NOT NULL                COMMENT 'Z 坐标（米）',
+  `description` VARCHAR(255)    DEFAULT NULL            COMMENT '描述',
+  PRIMARY KEY (`id`),
+  KEY `idx_poi_floor` (`floor_id`),
+  CONSTRAINT `fk_poi_floor` FOREIGN KEY (`floor_id`) REFERENCES `t_floor` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = 'POI 兴趣点表';
+
+-- ---------------------------------------------------------------------
+-- 3. 信标表 t_beacon（依赖 t_floor）
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_beacon` (
+  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '信标主键',
+  `code`         VARCHAR(20)     NOT NULL                COMMENT '信标编号',
+  `mac`          CHAR(17)        NOT NULL                COMMENT 'MAC 地址，格式 AA:BB:CC:DD:EE:FF',
+  `floor_id`     BIGINT UNSIGNED NOT NULL                COMMENT '所属楼层',
+  `x`            DECIMAL(10,3)   NOT NULL                COMMENT 'X 坐标（米）',
+  `y`            DECIMAL(10,3)   NOT NULL                COMMENT 'Y 坐标（米）',
+  `z`            DECIMAL(10,3)   NOT NULL                COMMENT 'Z 坐标（米）',
+  `status`       TINYINT         NOT NULL DEFAULT 1      COMMENT '状态：0=停用，1=启用',
+  `install_date` DATE            DEFAULT NULL            COMMENT '安装日期，可为空',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_beacon_code` (`code`),
+  UNIQUE KEY `uk_beacon_mac` (`mac`),
+  KEY `idx_beacon_floor` (`floor_id`),
+  CONSTRAINT `fk_beacon_floor` FOREIGN KEY (`floor_id`) REFERENCES `t_floor` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `ck_beacon_status` CHECK (`status` IN (0, 1))
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = '蓝牙信标表';
+
+-- ---------------------------------------------------------------------
+-- 4. 用户表 t_user
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_user` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '用户主键',
+  `username`   VARCHAR(50)     NOT NULL                COMMENT '登录名',
+  `password`   VARCHAR(255)    NOT NULL                COMMENT '密码（建议存 BCrypt 摘要）',
+  `real_name`  VARCHAR(50)     DEFAULT NULL            COMMENT '真实姓名',
+  `role`       TINYINT         NOT NULL                COMMENT '角色：1=普通用户，2=管理员，3=超级管理员',
+  `created_at` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_username` (`username`),
+  CONSTRAINT `ck_user_role` CHECK (`role` IN (1, 2, 3))
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = '用户表';
+
+-- ---------------------------------------------------------------------
+-- 5. 导航记录表 t_nav_record（依赖 t_user / t_poi）
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_nav_record` (
+  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '记录主键',
+  `user_id`      BIGINT UNSIGNED NOT NULL                COMMENT '导航用户',
+  `start_poi_id` BIGINT UNSIGNED DEFAULT NULL            COMMENT '起点 POI（可为空，如从任意位置出发）',
+  `end_poi_id`   BIGINT UNSIGNED DEFAULT NULL            COMMENT '终点 POI（可为空）',
+  `start_x`      DECIMAL(10,3)   DEFAULT NULL            COMMENT '实际起点 X 坐标',
+  `start_z`      DECIMAL(10,3)   DEFAULT NULL            COMMENT '实际起点 Z 坐标',
+  `start_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '开始时间',
+  `end_time`     DATETIME        DEFAULT NULL            COMMENT '结束时间，未结束为空',
+  `status`       TINYINT         NOT NULL                COMMENT '状态：1=进行中，2=已完成，3=已取消',
+  `mileage`      DECIMAL(10,2)   DEFAULT NULL            COMMENT '导航里程（米）',
+  `track`        LONGTEXT                                COMMENT '轨迹点数据（JSON）',
+  PRIMARY KEY (`id`),
+  KEY `idx_nav_user_status` (`user_id`, `status`),
+  KEY `idx_nav_start_poi` (`start_poi_id`),
+  KEY `idx_nav_end_poi` (`end_poi_id`),
+  CONSTRAINT `fk_nav_user` FOREIGN KEY (`user_id`) REFERENCES `t_user` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_nav_start_poi` FOREIGN KEY (`start_poi_id`) REFERENCES `t_poi` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_nav_end_poi` FOREIGN KEY (`end_poi_id`) REFERENCES `t_poi` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `ck_nav_status` CHECK (`status` IN (1, 2, 3))
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = '导航记录表';
+
