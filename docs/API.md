@@ -1,0 +1,580 @@
+# 校园室内外一体化导航系统 · 接口文档
+
+> 版本 v1.0 ｜ 维护：彭程（后端）｜ 对应工程 `server/`（Spring Boot 3.4 + MyBatis-Plus + MySQL 8）
+>
+> 本文档是前后端联调的唯一契约来源。字段变更须同步修改本文档与 `server/` 代码，并在群里通知。
+
+---
+
+## 一、通用约定
+
+### 1.1 基础信息
+
+| 项 | 值 |
+|---|---|
+| Base URL（本机） | `http://localhost:8080` |
+| 协议 | HTTP / JSON，`Content-Type: application/json; charset=UTF-8` |
+| 时间格式 | `yyyy-MM-dd HH:mm:ss`（时区 `Asia/Shanghai`） |
+| 坐标单位 | 米，局部直角坐标系（X 东 / Z 北 / Y 上） |
+
+### 1.2 认证方式
+
+除 `/auth/login`、`/auth/register`、`/health` 外，所有接口都必须携带请求头：
+
+```
+Authorization: Bearer <token>
+```
+
+token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `401`。
+
+### 1.3 统一响应体
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": { }
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `code` | int | `0` 表示成功，其余为错误码 |
+| `msg` | string | 提示信息，可直接用于界面提示 |
+| `data` | object / array / null | 业务数据，失败时为 `null` |
+
+### 1.4 错误码
+
+| HTTP | code | 含义 | 典型场景 |
+|---|---|---|---|
+| 200 | 0 | 成功 | — |
+| 400 | 400 | 参数错误 | 必填项缺失、坐标非法、RSSI 超范围 |
+| 401 | 401 | 未认证 | 未带 token、token 过期、密码错误 |
+| 403 | 403 | 无权限 | 非管理员调用维护接口、操作他人记录 |
+| 404 | 404 | 资源不存在 | POI / 导航记录 / 楼层不存在 |
+| 409 | 409 | 状态冲突 | 重复结束导航、课时冲突、名称重复 |
+| 500 | 500 | 服务端异常 | 数据库错误等 |
+
+### 1.5 角色编码
+
+| 值 | 角色 | 说明 |
+|---|---|---|
+| 1 | 学生 | 可导航、查课表、查历史 |
+| 2 | 教师 | 同学生，可查看自己课表 |
+| 3 | 管理员 | 额外可维护 POI、地图数据 |
+
+### 1.6 状态编码
+
+**导航记录 `status`**
+
+| 值 | 含义 | 说明 |
+|---|---|---|
+| 1 | 进行中 | 由 `/nav/start` 创建 |
+| 2 | 已完成 | 由 `/nav/finish` 迁移，写轨迹与里程 |
+| 3 | 已取消 | 由 `/nav/abort` 迁移，不写轨迹与里程 |
+
+**信标 `status`**：`0` 停用 ｜ `1` 启用
+
+---
+
+## 二、认证接口
+
+### 2.1 登录
+
+`POST /auth/login` ｜ 无需 token
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `username` | string | 是 | 用户名 |
+| `password` | string | 是 | 明文密码，服务端用 BCrypt 校验 |
+
+```json
+{ "username": "student", "password": "123456" }
+```
+
+**响应**
+
+```json
+{
+  "code": 0,
+  "msg": "登录成功",
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiJ9...",
+    "tokenType": "Bearer",
+    "expiresIn": 86400,
+    "userId": 3,
+    "username": "student",
+    "realName": "李同学",
+    "role": 1
+  }
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `token` | string | JWT，后续所有请求放到 `Authorization` 头 |
+| `tokenType` | string | 固定 `Bearer` |
+| `expiresIn` | long | 有效期（秒） |
+| `userId` | long | 用户 id |
+| `role` | int | 角色，见 1.5 |
+
+**错误**：`401` 用户名或密码错误
+
+### 2.2 注册
+
+`POST /auth/register` ｜ 无需 token
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `username` | string | 是 | 3-50 字符，全局唯一 |
+| `password` | string | 是 | 6-64 字符 |
+| `realName` | string | 否 | 真实姓名，≤50 字符 |
+| `role` | int | 是 | 1 学生 / 2 教师 / 3 管理员 |
+
+```json
+{ "username": "zhangsan", "password": "123456", "realName": "张三", "role": 1 }
+```
+
+**响应**：同 2.1 登录响应（注册成功即登录）
+
+**错误**：`409` 用户名已存在；`400` 角色或长度不合法
+
+---
+
+## 三、导航接口（UC-2 发起导航 / UC-3 中断退出）
+
+### 3.1 发起导航
+
+`POST /nav/start` ｜ 需登录
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `endPoiId` | long | 是 | 终点 POI id |
+| `startPoiId` | long | 否 | 起点 POI id，为空表示从当前位置出发 |
+| `startX` | decimal | 否 | 实际起点 X 坐标，优先级高于 `startPoiId` 的坐标 |
+| `startZ` | decimal | 否 | 实际起点 Z 坐标 |
+
+```json
+{ "endPoiId": 6, "startPoiId": 1 }
+```
+
+**响应**
+
+```json
+{
+  "code": 0,
+  "msg": "导航已发起",
+  "data": {
+    "navId": 12,
+    "status": 1,
+    "startPoiId": 1,
+    "startPoiName": "401 教室",
+    "endPoiId": 6,
+    "endPoiName": "501 教室",
+    "endFloorId": 2,
+    "endPoiX": 331.500,
+    "endPoiY": 18.910,
+    "endPoiZ": 20.430,
+    "startTime": "2026-11-30 16:20:31"
+  }
+}
+```
+
+**业务规则**
+
+1. 终点 POI 必须存在，否则 `404`
+2. 同一用户不允许同时存在两条「进行中」的导航，否则 `409`
+3. `navId` 是后续所有导航操作的凭据
+
+### 3.2 上报 BLE 信号并解算
+
+`POST /nav/beacon` ｜ 需登录
+
+客户端扫描到信标后调用，服务端用三边定位算法解算坐标。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `navId` | long | 是 | 导航记录 id |
+| `signals` | array | 是 | 信号列表，至少 1 条 |
+| `signals[].mac` | string | 是 | 信标 MAC，格式 `AA:BB:CC:DD:EE:FF` |
+| `signals[].rssi` | double | 是 | 信号强度 dBm，范围 -120 ~ 0 |
+
+```json
+{
+  "navId": 12,
+  "signals": [
+    { "mac": "48:87:2D:9E:6B:34", "rssi": -68 },
+    { "mac": "48:87:2D:9E:6B:35", "rssi": -72 },
+    { "mac": "48:87:2D:9E:4A:80", "rssi": -75 }
+  ]
+}
+```
+
+**响应**
+
+```json
+{
+  "code": 0,
+  "msg": "解算成功",
+  "data": {
+    "floorId": 2,
+    "x": 337.214,
+    "y": 18.890,
+    "z": 19.876,
+    "source": "ble",
+    "beaconCount": 3,
+    "timestamp": "2026-11-30 16:21:02"
+  }
+}
+```
+
+**算法说明**
+
+- RSSI 转距离：`d = 10^((P1m - RSSI) / (10 × n))`，其中 `P1m = -62 dBm`、`n = 2.3`（现场标定值）
+- 多信标最小二乘三边定位，仅解 X / Z；Y 取参与解算信标的平均高度
+- 信标按 `floorId` 分组，取观测数最多的楼层
+- **退化策略**：有效信标少于 3 个，或同层信标近似共线（二维无唯一解）时，改用 `1/d²` 距离加权质心近似，结果落在参与解算的信标之间；此时 `beaconCount` 仍为实际信标数，客户端可据此降低定位精度提示
+
+> ⚠️ 现场台账中 4 层、5 层的 3 个信标沿走廊一字排开（X/Z 近似共线），二维三边定位会退化。要获得真实二维精度，同层信标需**非共线**布设（例如在走廊对侧墙面再加 1 个）。当前后端已自动走加权质心，不会报错。
+
+**错误**：`400` MAC 未匹配到启用信标 / 信号全部弱于 -100 dBm；`403` 非本人记录；`409` 导航已结束
+
+### 3.3 拉取最近解算坐标
+
+`GET /nav/location?navId=12` ｜ 需登录
+
+客户端以固定频率（建议 1-2 秒）轮询，拿到坐标后用插值（Lerp）平滑移动角色。
+
+**响应**：同上 3.2 的 `data` 结构
+
+**错误**：`404` 该导航尚未解算过位置（先调 `/nav/beacon`）
+
+### 3.4 正常完成导航
+
+`POST /nav/finish` ｜ 需登录
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `navId` | long | 是 | 导航记录 id |
+| `mileage` | decimal | 否 | 里程（米），不传则由轨迹自动推算 |
+| `track` | string | 否 | 轨迹点 JSON 字符串 |
+
+`track` 格式：
+
+```json
+[
+  { "x": 331.5, "y": 18.91, "z": 20.43, "t": "2026-11-30 16:20:35" },
+  { "x": 335.2, "y": 18.90, "z": 19.88, "t": "2026-11-30 16:20:40" }
+]
+```
+
+```json
+{ "navId": 12, "track": "[{\"x\":331.5,\"y\":18.91,\"z\":20.43},{\"x\":335.2,\"y\":18.90,\"z\":19.88}]" }
+```
+
+**响应**
+
+```json
+{
+  "code": 0,
+  "msg": "导航已完成",
+  "data": {
+    "id": 12,
+    "startPoiId": 1,
+    "startPoiName": "401 教室",
+    "endPoiId": 6,
+    "endPoiName": "501 教室",
+    "startTime": "2026-11-30 16:20:31",
+    "endTime": "2026-11-30 16:23:10",
+    "status": 2,
+    "mileage": 12.37,
+    "trackPoints": 2,
+    "withTrack": true,
+    "track": "[...]"
+  }
+}
+```
+
+**业务规则**：只有 `status = 1` 的记录可以完成，重复调用返回 `409`
+
+### 3.5 中断导航
+
+`POST /nav/abort` ｜ 需登录
+
+```json
+{ "navId": 12 }
+```
+
+**响应**：同 3.4，但 `status = 3`、`mileage` 与 `track` 均为 `null`
+
+**业务规则**：中断是终态，**不保存轨迹与里程**（与需求文档「中断退出不写入轨迹数据」一致）
+
+### 3.6 历史记录分页
+
+`GET /nav/history?page=1&size=10&withTrack=false` ｜ 需登录
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `page` | long | 否 | 1 | 页码，从 1 开始 |
+| `size` | long | 否 | 10 | 每页条数，上限 200 |
+| `withTrack` | boolean | 否 | false | 是否返回完整轨迹 |
+
+**响应**
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": {
+    "records": [
+      {
+        "id": 12,
+        "startPoiId": 1,
+        "startPoiName": "401 教室",
+        "endPoiId": 6,
+        "endPoiName": "501 教室",
+        "startTime": "2026-11-30 16:20:31",
+        "endTime": "2026-11-30 16:23:10",
+        "status": 2,
+        "mileage": 12.37,
+        "trackPoints": 86,
+        "withTrack": false
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "size": 10
+  }
+}
+```
+
+> 这是需求文档中的「多级联查」：用户 → 导航记录 → 轨迹点。列表页默认不返回轨迹（`trackPoints` 只给点数），点击某条记录后再调 3.7 取完整轨迹。
+
+### 3.7 单条记录详情（含完整轨迹）
+
+`GET /nav/{id}` ｜ 需登录
+
+**响应**：同 3.4 的 `data` 结构，`track` 为完整轨迹 JSON
+
+**错误**：`403` 查看他人记录（管理员除外）；`404` 记录不存在
+
+---
+
+## 四、POI 接口（UC-4 管理地图）
+
+### 4.1 查询 POI 列表
+
+`GET /poi/list?floorId=2&category=classroom` ｜ 需登录
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `floorId` | long | 否 | 按楼层过滤，不传返回全部 |
+| `category` | string | 否 | 按分类过滤：`classroom` / `office` / `toilet` / `stairs` / `exit` / `canteen` |
+
+**响应**
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": [
+    {
+      "id": 6,
+      "name": "501 教室",
+      "category": "classroom",
+      "floorId": 2,
+      "building": "双理楼",
+      "floorNo": 5,
+      "x": 331.500,
+      "y": 18.910,
+      "z": 20.430,
+      "description": "五楼东侧"
+    }
+  ]
+}
+```
+
+### 4.2 录入 / 维护 POI（管理员）
+
+`POST /poi/maintain` ｜ 需登录 **且 role = 3**
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `id` | long | 否 | 为空 = 新增；非空 = 修改 |
+| `name` | string | 是 | ≤100 字符，同楼层内不可重名 |
+| `category` | string | 是 | ≤30 字符 |
+| `floorId` | long | 是 | 所属楼层 |
+| `x` / `y` / `z` | decimal | 是 | 坐标（米） |
+| `description` | string | 否 | ≤255 字符 |
+
+```json
+{
+  "name": "404 实验室",
+  "category": "classroom",
+  "floorId": 1,
+  "x": 361.5,
+  "y": 14.5,
+  "z": 17.4,
+  "description": "四楼西侧新增"
+}
+```
+
+**响应**：返回保存后的 POI（结构同 4.1 的数组元素）
+
+**错误**：`403` 非管理员；`404` 楼层不存在；`409` 同楼层重名
+
+### 4.3 删除 POI（管理员）
+
+`DELETE /poi/{id}` ｜ 需登录 **且 role = 3**
+
+**响应**：`{ "code": 0, "msg": "删除成功", "data": null }`
+
+**错误**：`409` 该 POI 已被导航记录引用（外键 RESTRICT）；`404` 不存在
+
+---
+
+## 五、课表与教室状态接口（UC-5）
+
+### 5.1 个人课表
+
+`GET /schedule/list` ｜ 需登录
+
+**响应**
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": [
+    {
+      "id": 1,
+      "courseCode": "SE101",
+      "courseName": "软件工程综合设计",
+      "teacherName": "张老师",
+      "weekDay": 1,
+      "startTime": "08:00",
+      "endTime": "09:40",
+      "weekStart": 1,
+      "weekEnd": 18,
+      "poiId": 1,
+      "classroomName": "401 教室",
+      "building": "双理楼",
+      "floorNo": 4
+    }
+  ]
+}
+```
+
+`weekDay`：1 周一 … 7 周日
+
+### 5.2 教室实时状态
+
+`GET /schedule/classroom-status?poiId=1` 或 `?floorId=1` ｜ 需登录
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `poiId` | long | 否 | 指定教室，返回单条 |
+| `floorId` | long | 否 | 指定楼层，返回该层全部教室 |
+
+`poiId` 与 `floorId` 至少传一个（都传时以 `poiId` 为准）。
+
+**响应**
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": [
+    {
+      "poiId": 1,
+      "classroomName": "401 教室",
+      "status": "busy",
+      "statusText": "上课中",
+      "courseName": "软件工程综合设计",
+      "teacherName": "张老师",
+      "timeRange": "08:00-09:40",
+      "minutesToStart": 0
+    }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `status` | `busy` 上课 / `idle` 空闲 |
+| `minutesToStart` | 距离下一节课开始还有多少分钟；正在上课为 `0`；当天已无课为 `null` |
+
+**判定规则**：服务端取当前时间 → 换算星期 → 查该教室当天的排课 → 当前时间落在 `[startTime, endTime]` 内判为 `busy`，否则 `idle` 并给出最近一节课的倒计时。
+
+> 客户端可用 `minutesToStart <= 5` 触发「上课前 5 分钟提醒」弹窗。
+
+---
+
+## 六、其它
+
+### 6.1 健康检查
+
+`GET /health` ｜ 无需 token
+
+```json
+{ "code": 0, "msg": "ok", "data": { "service": "campus-nav-server", "status": "UP", "time": "2026-11-30T16:20:00" } }
+```
+
+### 6.2 演示账号
+
+| 账号 | 密码 | 角色 |
+|---|---|---|
+| `admin` | `123456` | 管理员（3） |
+| `teacher` | `123456` | 教师（2） |
+| `student` | `123456` | 学生（1） |
+
+首次启动时自动写入（库中已有用户则跳过）。
+
+### 6.3 联调建议顺序
+
+```
+1. GET  /health                     确认服务已启动
+2. POST /auth/login                 拿 token
+3. GET  /poi/list                   确认 POI 数据已初始化
+4. POST /nav/start                  发起导航，拿 navId
+5. POST /nav/beacon                 模拟上报 3 个信标信号 → 拿坐标
+6. GET  /nav/location?navId=x       轮询位置
+7. POST /nav/finish 或 /nav/abort   结束导航
+8. GET  /nav/history                查看历史记录
+9. GET  /schedule/list              查课表
+10. GET /schedule/classroom-status  查教室状态
+```
+
+### 6.4 curl 快速验证
+
+```bash
+# 1. 登录并提取 token（需要 jq，没有的话手动复制）
+TOKEN=$(curl -s -X POST http://localhost:8080/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"student","password":"123456"}' | jq -r '.data.token')
+
+# 2. 查 POI
+curl -s http://localhost:8080/poi/list -H "Authorization: Bearer $TOKEN"
+
+# 3. 发起导航
+curl -s -X POST http://localhost:8080/nav/start \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"endPoiId":6,"startPoiId":1}'
+
+# 4. 上报信标
+curl -s -X POST http://localhost:8080/nav/beacon \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"navId":1,"signals":[{"mac":"48:87:2D:9E:6B:34","rssi":-68},{"mac":"48:87:2D:9E:6B:35","rssi":-72},{"mac":"48:87:2D:9E:4A:80","rssi":-75}]}'
+```

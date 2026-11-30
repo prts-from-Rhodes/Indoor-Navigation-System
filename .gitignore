@@ -165,3 +165,12 @@ client/CampusNav/[Uu]ser[Ss]ettings/
 client/CampusNav/[Mm]emory[Cc]aptures/
 client/CampusNav/[Rr]ecordings/
 client/CampusNav/.plastic/
+
+# ============================================================
+# 后端 Maven 构建产物（/target/ 只匹配仓库根，需显式补 server）
+# ============================================================
+server/target/
+*.class
+
+# Office 打开文档时生成的临时锁文件，形如 ~$xxx.docx
+~$*

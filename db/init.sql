@@ -1,13 +1,13 @@
 -- =================================================================
--- 校园室内导航系统 · 数据库初始化脚本
+-- 校园室内外一体化导航系统 · 数据库初始化脚本
 -- 执行方式：mysql -uroot -p --default-character-set=utf8mb4 < db/init.sql
 -- 或直接在 Navicat / DataGrip 中打开本文件整体运行
 --
 -- 说明：
---   1. 同时创建 campus_nav（生产）与 campus_nav_test（测试）两个库，
+--   1. 同时创建 campus_nav（主库）与 campus_nav_test（测试库），
 --      字符集 utf8mb4，排序规则 utf8mb4_general_ci。
 --   2. 建表顺序有外键依赖，不可调整：
---      t_floor → t_poi / t_beacon → t_user → t_nav_record
+--      t_floor → t_poi / t_beacon → t_user → t_nav_record → t_course → t_schedule
 --   3. 脚本会先 DROP 后 CREATE，重复执行会清空数据，勿在生产环境随意重跑。
 --   4. 下方两个库的建表段内容必须保持一致，修改时请同步。
 -- =================================================================
@@ -28,6 +28,8 @@ USE `campus_nav`;
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS `t_schedule`;
+DROP TABLE IF EXISTS `t_course`;
 DROP TABLE IF EXISTS `t_nav_record`;
 DROP TABLE IF EXISTS `t_beacon`;
 DROP TABLE IF EXISTS `t_poi`;
@@ -148,6 +150,55 @@ CREATE TABLE `t_nav_record` (
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_general_ci
   COMMENT = '导航记录表';
+
+-- ---------------------------------------------------------------------
+-- 6. 课程表 t_course（UC-5 课表联动）
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_course` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '课程主键',
+  `code`       VARCHAR(30)     NOT NULL                COMMENT '课程代码',
+  `name`       VARCHAR(100)    NOT NULL                COMMENT '课程名称',
+  `teacher_id` BIGINT UNSIGNED DEFAULT NULL            COMMENT '授课教师',
+  `credit`     DECIMAL(3,1)    DEFAULT NULL            COMMENT '学分',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_course_code` (`code`),
+  KEY `idx_course_teacher` (`teacher_id`),
+  CONSTRAINT `fk_course_teacher` FOREIGN KEY (`teacher_id`) REFERENCES `t_user` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = '课程表';
+
+-- ---------------------------------------------------------------------
+-- 7. 课表 / 排课表 t_schedule（UC-5 课表联动与教室状态判定）
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_schedule` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '排课主键',
+  `user_id`    BIGINT UNSIGNED NOT NULL                COMMENT '课表所属用户',
+  `course_id`  BIGINT UNSIGNED NOT NULL                COMMENT '课程',
+  `poi_id`     BIGINT UNSIGNED NOT NULL                COMMENT '上课教室（POI）',
+  `week_day`   TINYINT         NOT NULL                COMMENT '星期：1 周一 … 7 周日',
+  `start_time` TIME            NOT NULL                COMMENT '开始时间',
+  `end_time`   TIME            NOT NULL                COMMENT '结束时间',
+  `week_start` INT             NOT NULL DEFAULT 1      COMMENT '起始教学周',
+  `week_end`   INT             NOT NULL DEFAULT 18     COMMENT '结束教学周',
+  `created_at` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_schedule_user` (`user_id`, `week_day`),
+  KEY `idx_schedule_poi` (`poi_id`, `week_day`, `start_time`),
+  CONSTRAINT `fk_schedule_user` FOREIGN KEY (`user_id`) REFERENCES `t_user` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_schedule_course` FOREIGN KEY (`course_id`) REFERENCES `t_course` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_schedule_poi` FOREIGN KEY (`poi_id`) REFERENCES `t_poi` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `ck_schedule_weekday` CHECK (`week_day` BETWEEN 1 AND 7),
+  CONSTRAINT `ck_schedule_time` CHECK (`end_time` > `start_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = '课表 / 排课表';
 
 USE `campus_nav_test`;
 -- =====================================================================
@@ -162,6 +213,8 @@ USE `campus_nav_test`;
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS `t_schedule`;
+DROP TABLE IF EXISTS `t_course`;
 DROP TABLE IF EXISTS `t_nav_record`;
 DROP TABLE IF EXISTS `t_beacon`;
 DROP TABLE IF EXISTS `t_poi`;
@@ -282,4 +335,53 @@ CREATE TABLE `t_nav_record` (
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_general_ci
   COMMENT = '导航记录表';
+
+-- ---------------------------------------------------------------------
+-- 6. 课程表 t_course（UC-5 课表联动）
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_course` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '课程主键',
+  `code`       VARCHAR(30)     NOT NULL                COMMENT '课程代码',
+  `name`       VARCHAR(100)    NOT NULL                COMMENT '课程名称',
+  `teacher_id` BIGINT UNSIGNED DEFAULT NULL            COMMENT '授课教师',
+  `credit`     DECIMAL(3,1)    DEFAULT NULL            COMMENT '学分',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_course_code` (`code`),
+  KEY `idx_course_teacher` (`teacher_id`),
+  CONSTRAINT `fk_course_teacher` FOREIGN KEY (`teacher_id`) REFERENCES `t_user` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = '课程表';
+
+-- ---------------------------------------------------------------------
+-- 7. 课表 / 排课表 t_schedule（UC-5 课表联动与教室状态判定）
+-- ---------------------------------------------------------------------
+CREATE TABLE `t_schedule` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '排课主键',
+  `user_id`    BIGINT UNSIGNED NOT NULL                COMMENT '课表所属用户',
+  `course_id`  BIGINT UNSIGNED NOT NULL                COMMENT '课程',
+  `poi_id`     BIGINT UNSIGNED NOT NULL                COMMENT '上课教室（POI）',
+  `week_day`   TINYINT         NOT NULL                COMMENT '星期：1 周一 … 7 周日',
+  `start_time` TIME            NOT NULL                COMMENT '开始时间',
+  `end_time`   TIME            NOT NULL                COMMENT '结束时间',
+  `week_start` INT             NOT NULL DEFAULT 1      COMMENT '起始教学周',
+  `week_end`   INT             NOT NULL DEFAULT 18     COMMENT '结束教学周',
+  `created_at` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_schedule_user` (`user_id`, `week_day`),
+  KEY `idx_schedule_poi` (`poi_id`, `week_day`, `start_time`),
+  CONSTRAINT `fk_schedule_user` FOREIGN KEY (`user_id`) REFERENCES `t_user` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_schedule_course` FOREIGN KEY (`course_id`) REFERENCES `t_course` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_schedule_poi` FOREIGN KEY (`poi_id`) REFERENCES `t_poi` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `ck_schedule_weekday` CHECK (`week_day` BETWEEN 1 AND 7),
+  CONSTRAINT `ck_schedule_time` CHECK (`end_time` > `start_time`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci
+  COMMENT = '课表 / 排课表';
 

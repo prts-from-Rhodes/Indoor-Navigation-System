@@ -1,17 +1,16 @@
 # Indoor-Navigation-System
-<<<<<<< HEAD
 
-基于 Unity 的校园室内导航系统。项目分 Unity 客户端、后端服务、数据库三部分，文档与素材分别归在 `docs/` 和 `assets/`。
+基于 Unity 的校园室内外一体化导航系统。项目分 Unity 客户端、后端服务、数据库三部分，文档与素材分别归在 `docs/` 和 `assets/`。
 
 ## 目录结构
 
 ```
 Indoor-Navigation-System/
 ├── client/CampusNav/     Unity 客户端工程（用 Unity Hub 打开这一层）
-├── server/               后端服务
+├── server/               后端服务（Spring Boot 3.4 + MyBatis-Plus + MySQL 8）
 ├── db/                   数据库脚本与表结构
-├── docs/                 需求、设计、计划等文档
-├── assets/               设计素材、图片、原型
+├── docs/                 需求、设计、计划、接口文档
+├── assets/               设计素材、图片、原型、信标台账
 └── .githooks/            Git 提交守卫脚本
 ```
 
@@ -31,13 +30,38 @@ Indoor-Navigation-System/
 ## 二、运行环境
 
 - PC：Windows 10 / 11 64 位，内存 16G 以上
-- 移动端：Android 15
+- 移动端：Android 12 及以上
+
+### 真机基线
+
+| 项 | 值 |
+|---|---|
+| 机型 | Redmi K30 Pro (lmi) |
+| 系统 | Android 12 / SDK 31 / MIUI V140 |
+| ABI | arm64-v8a, armeabi-v7a |
+| PAGE_SIZE | 4096 |
 
 ## 三、启动顺序
 
 ```
 MySQL → 后端工程 → Unity 工程
 ```
+
+### 后端启动
+
+```bash
+# 1. 建库建表
+mysql -uroot -p --default-character-set=utf8mb4 < db/init.sql
+
+# 2. 启动服务（默认 8080 端口）
+cd server
+mvn spring-boot:run
+```
+
+首次启动会自动导入演示数据（用户 / 楼层 / POI / 信标 / 课表），库中已有用户则跳过。
+
+- 接口文档（人读版）：[`docs/API.md`](docs/API.md)
+- 接口文档（OpenAPI 3.0，可导入 Apifox / Swagger）：[`docs/openapi.yaml`](docs/openapi.yaml)
 
 ## 四、演示账号
 
@@ -72,6 +96,8 @@ Unity 会自动生成大量缓存文件，它们**只对你这台机器有意义
 - `.plastic/`、`ignore.conf`（Unity 版本控制插件的本地元数据，含本机路径）
 - 自动生成的 `*.csproj`、`*.sln`
 
+后端构建产物同理：`server/target/`、`*.class`。
+
 这些已在 `.gitignore` 里排除，并由 `.githooks/pre-commit` 在提交时再拦一道。
 
 > 如果提交被钩子拦住，按提示用 `git restore --staged <路径>` 取消暂存即可。
@@ -85,35 +111,11 @@ Unity 会自动生成大量缓存文件，它们**只对你这台机器有意义
 ## 六、文档
 
 需求分析、系统设计、选题报告与开发计划均在 `docs/` 目录。
-=======
-基于U3d的校园导航系统\
-\
-一.版本\
-Unity 2022.3.62f3c1\
-JDK 21\
-MySQL 8.0.43\
-IDE 2026.2.1\
-Navicat 12\
-Maven 3.9.16\
-\
-二.环境\
-PC Windows 10/11 64位 内存 16G 以上 \
-手机 Android 12\
-\
-三.启动顺序\
-MaSQL -> 后端工程 -> Unity工程\
-\
-四.演示账号\
-admin/123456\
-teacher/123456\
-student/123456
 
-# 真机基线
-| 项 | 值 |
+| 文件 | 内容 |
 |---|---|
-| 机型 | Redmi K30 Pro (lmi) |
-| 系统 | Android 12 / SDK 31 / MIUI V140 |
-| ABI | arm64-v8a, armeabi-v7a |
-| PAGE_SIZE | 4096 |
-
->>>>>>> 1cc9bb01e10105e430d113b169d9df00e20d1628
+| `docs/基于U3d的校园导航系统_需求分析与系统设计_v2.docx` | 需求与系统设计 |
+| `docs/基于U3d的校园导航项目开发计划书.docx` | 分工与进度 |
+| `docs/基于U3d的校园导航选题报告终版.docx` | 选题报告 |
+| `docs/API.md` | 接口契约（唯一来源） |
+| `docs/openapi.yaml` | OpenAPI 3.0 规格 |
