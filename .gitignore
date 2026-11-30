@@ -165,3 +165,6 @@ client/CampusNav/[Uu]ser[Ss]ettings/
 client/CampusNav/[Mm]emory[Cc]aptures/
 client/CampusNav/[Rr]ecordings/
 client/CampusNav/.plastic/
+
+# Office 打开文件时生成的临时锁文件（如 assets/~$beacon-ledger.xlsx）
+~$*
