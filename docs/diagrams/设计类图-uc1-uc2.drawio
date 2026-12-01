@@ -71,7 +71,7 @@
         </mxCell>
         
         
-        <mxCell id="ctl_o0" value="+ start(req) : Result&lt;NavStartVO&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="ctl">
+        <mxCell id="ctl_o0" value="+ start(req) : Result&amp;lt;NavStartVO&amp;gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="ctl">
           
           
           <mxGeometry x="14" y="94" width="432" height="24" as="geometry"/>
@@ -80,7 +80,7 @@
         </mxCell>
         
         
-        <mxCell id="ctl_o1" value="+ reportBeacon(req) : Result&lt;LocationVO&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="ctl">
+        <mxCell id="ctl_o1" value="+ reportBeacon(req) : Result&amp;lt;LocationVO&amp;gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="ctl">
           
           
           <mxGeometry x="14" y="118" width="432" height="24" as="geometry"/>
@@ -89,7 +89,7 @@
         </mxCell>
         
         
-        <mxCell id="ctl_o2" value="+ location(navId) : Result&lt;LocationVO&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="ctl">
+        <mxCell id="ctl_o2" value="+ location(navId) : Result&amp;lt;LocationVO&amp;gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="ctl">
           
           
           <mxGeometry x="14" y="142" width="432" height="24" as="geometry"/>
@@ -98,7 +98,7 @@
         </mxCell>
         
         
-        <mxCell id="ctl_o3" value="+ finish(req) : Result&lt;NavHistoryVO&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="ctl">
+        <mxCell id="ctl_o3" value="+ finish(req) : Result&amp;lt;NavHistoryVO&amp;gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="ctl">
           
           
           <mxGeometry x="14" y="166" width="432" height="24" as="geometry"/>
@@ -107,7 +107,7 @@
         </mxCell>
         
         
-        <mxCell id="ctl_o4" value="+ abort(req) : Result&lt;NavHistoryVO&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="ctl">
+        <mxCell id="ctl_o4" value="+ abort(req) : Result&amp;lt;NavHistoryVO&amp;gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="ctl">
           
           
           <mxGeometry x="14" y="190" width="432" height="24" as="geometry"/>
@@ -665,7 +665,7 @@
         </mxCell>
         
         
-        <mxCell id="m2_o1" value="+ selectByCondition(...) : List&lt;Poi&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="m2">
+        <mxCell id="m2_o1" value="+ selectByCondition(...) : List&amp;lt;Poi&amp;gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="m2">
           
           
           <mxGeometry x="14" y="78" width="422" height="24" as="geometry"/>
@@ -710,7 +710,7 @@
         </mxCell>
         
         
-        <mxCell id="m3_o0" value="+ selectEnabledByMacs(macs) : List&lt;Beacon&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="m3">
+        <mxCell id="m3_o0" value="+ selectEnabledByMacs(macs) : List&amp;lt;Beacon&amp;gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="m3">
           
           
           <mxGeometry x="14" y="54" width="422" height="24" as="geometry"/>
@@ -719,7 +719,7 @@
         </mxCell>
         
         
-        <mxCell id="m3_o1" value="+ selectEnabledByFloor(floorId) : List&lt;Beacon&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="m3">
+        <mxCell id="m3_o1" value="+ selectEnabledByFloor(floorId) : List&amp;lt;Beacon&amp;gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=17;fontColor=#000000;" vertex="1" parent="m3">
           
           
           <mxGeometry x="14" y="78" width="422" height="24" as="geometry"/>
@@ -1201,7 +1201,7 @@
         </mxCell>
         
         
-        <mxCell id="lg2t" value="依赖（«use» 使用 / «create» 创建 / «return» 返回）" style="text;html=1;align=left;verticalAlign=middle;fontSize=15;fontColor=#000000;" vertex="1" parent="1">
+        <mxCell id="lg2t" value="依赖：«use» 使用 / «create» 创建 / «return» 返回（自定义构造型）" style="text;html=1;align=left;verticalAlign=middle;fontSize=15;fontColor=#000000;" vertex="1" parent="1">
           
           
           <mxGeometry x="460" y="1265" width="560" height="20" as="geometry"/>
