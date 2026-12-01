@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>校园室内导航系统 · 后端功能演示</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: #eef1f6; color: #1f2937; font-size: 14px;
+  }
+  header {
+    height: 62px; background: linear-gradient(90deg, #123c6e, #1f5fa8);
+    color: #fff; display: flex; align-items: center; padding: 0 28px;
+  }
+  header .logo { font-size: 19px; font-weight: 700; letter-spacing: .5px; }
+  header .sub { margin-left: 14px; font-size: 12px; opacity: .72; }
+  header .right { margin-left: auto; display: flex; align-items: center; gap: 18px; font-size: 12.5px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; display: inline-block; margin-right: 6px; }
+  .dot.off { background: #f87171; }
+  main { padding: 18px 24px 8px; }
+  .grid { display: grid; grid-template-columns: 420px 1fr; gap: 16px; }
+  .card {
+    background: #fff; border-radius: 10px; padding: 16px 18px 18px;
+    box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 6px 18px rgba(16,24,40,.05);
+  }
+  .card h2 {
+    font-size: 15px; font-weight: 700; color: #123c6e; margin-bottom: 4px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card h2 .tag {
+    font-size: 11px; font-weight: 400; color: #5b6b82; background: #eef2f8;
+    padding: 2px 8px; border-radius: 10px;
+  }
+  .hint { font-size: 12px; color: #7b8798; margin-bottom: 12px; }
+  label { display: block; font-size: 12.5px; color: #4b5b70; margin: 10px 0 5px; }
+  select, input[type=number] {
+    width: 100%; height: 34px; border: 1px solid #d6dde8; border-radius: 6px;
+    padding: 0 10px; font-size: 13px; color: #1f2937; background: #fff; outline: none;
+  }
+  select:focus, input:focus { border-color: #2f6fd0; }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+  button {
+    height: 34px; border: 0; border-radius: 6px; background: #1f5fa8; color: #fff;
+    font-size: 13px; cursor: pointer; padding: 0 18px; font-family: inherit;
+  }
+  button:hover { background: #17497f; }
+  button.ghost { background: #eef2f8; color: #1f5fa8; }
+  button.ghost:hover { background: #e2e9f4; }
+  button:disabled { background: #c8d2e0; cursor: not-allowed; }
+  .actions { margin-top: 14px; display: flex; gap: 10px; }
+  .result {
+    margin-top: 14px; background: #f7f9fc; border: 1px solid #e4eaf2; border-radius: 8px;
+    padding: 12px 14px; font-size: 12.5px; line-height: 1.95;
+  }
+  .result .k { color: #6b7a90; display: inline-block; width: 92px; }
+  .result .v { color: #16233a; font-weight: 600; font-family: Consolas, monospace; }
+  .badge {
+    display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11.5px;
+    background: #e6f6ec; color: #18794e; font-weight: 600;
+  }
+  .badge.warn { background: #fff3e0; color: #b45309; }
+  .badge.gray { background: #eef2f8; color: #5b6b82; }
+  .mapwrap { display: flex; gap: 16px; }
+  .mapwrap .left { flex: 1; }
+  canvas { background: #fbfcfe; border: 1px solid #e4eaf2; border-radius: 8px; display: block; }
+  .beacons { margin-top: 10px; }
+  .beacon {
+    display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px;
+    background: #f7f9fc; margin-bottom: 6px; font-size: 12.5px;
+  }
+  .beacon .mac { font-family: Consolas, monospace; color: #33445c; width: 148px; }
+  .beacon input[type=range] { flex: 1; accent-color: #1f5fa8; }
+  .beacon .rssi { width: 58px; text-align: right; font-family: Consolas, monospace; color: #16233a; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eef1f6; }
+  th { color: #6b7a90; font-weight: 600; background: #f7f9fc; font-size: 12px; }
+  td { color: #22303f; }
+  td.num { font-family: Consolas, monospace; white-space: nowrap; }
+  .wide { margin-top: 16px; }
+  .foot { padding: 10px 26px 18px; font-size: 11.5px; color: #8b97a8; }
+  .tip {
+    margin-top: 14px; padding: 9px 12px; border-left: 3px solid #9db8da;
+    background: #f4f7fc; border-radius: 0 6px 6px 0;
+    font-size: 11.8px; color: #4b5b70; line-height: 1.75;
+  }
+  .tip code {
+    font-family: Consolas, monospace; background: #e6edf8; color: #1f4e86;
+    padding: 1px 5px; border-radius: 3px; font-size: 11px;
+  }
+  .json {
+    margin-top: 10px; background: #0f1b2d; color: #b8c7dc; border-radius: 8px;
+    padding: 12px 14px; font-family: Consolas, monospace; font-size: 11.5px;
+    line-height: 1.7; max-height: 168px; overflow: hidden; white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">校园室内外一体化导航系统</span>
+  <span class="sub">后端功能演示 · Spring Boot 3.4 / MySQL 8</span>
+  <div class="right">
+    <span><span class="dot" id="dotSrv"></span><span id="srvText">服务检测中</span></span>
+    <span id="userText">未登录</span>
+  </div>
+</header>
+
+<main>
+  <div class="grid">
+    <!-- 发起导航 -->
+    <section class="card">
+      <h2>发起导航 <span class="tag">POST /nav/start</span></h2>
+      <div class="hint">校验终点 POI 生效状态，创建状态为「进行中」的导航记录</div>
+
+      <label>起点 POI</label>
+      <select id="startPoi"></select>
+
+      <label>终点 POI</label>
+      <select id="endPoi"></select>
+
+      <div class="actions">
+        <button id="btnStart">发起导航</button>
+        <button class="ghost" id="btnFinish">完成</button>
+        <button class="ghost" id="btnAbort">中断</button>
+      </div>
+
+      <div class="result" id="navResult">
+        <div><span class="k">导航编号</span><span class="v" id="vNavId">—</span></div>
+        <div><span class="k">当前状态</span><span class="v" id="vNavStatus">—</span></div>
+        <div><span class="k">起点</span><span class="v" id="vStart">—</span></div>
+        <div><span class="k">终点</span><span class="v" id="vEnd">—</span></div>
+        <div><span class="k">终点坐标</span><span class="v" id="vEndPos">—</span></div>
+        <div><span class="k">发起时间</span><span class="v" id="vStartTime">—</span></div>
+      </div>
+
+      <div class="tip">
+        并发保护：唯一索引 <code>uk_nav_ongoing_user</code> 保证每个用户仅一条「进行中」，
+        重复发起返回 409
+      </div>
+    </section>
+
+    <!-- 实时定位 -->
+    <section class="card">
+      <h2>BLE 实时定位 <span class="tag">POST /nav/beacon</span></h2>
+      <div class="hint">上报扫描到的信标信号，服务端按 RSSI 距离模型做加权三边定位</div>
+
+      <div class="mapwrap">
+        <div class="left">
+          <div class="beacons" id="beaconList"></div>
+          <div class="actions" style="margin-top:10px">
+            <button id="btnBeacon">上报信号并解算</button>
+            <button class="ghost" id="btnLocate">拉取最新坐标</button>
+          </div>
+        </div>
+        <div>
+          <canvas id="map" width="380" height="252"></canvas>
+          <div style="font-size:11.5px;color:#8b97a8;margin-top:8px;text-align:center">五楼平面示意（绿色为解算位置）</div>
+        </div>
+      </div>
+
+      <div class="result" id="locResult">
+        <div><span class="k">解算坐标</span><span class="v" id="vPos">—</span></div>
+        <div><span class="k">所属楼层</span><span class="v" id="vFloor">—</span></div>
+        <div><span class="k">定位来源</span><span class="v" id="vSource">—</span></div>
+        <div><span class="k">参与信标</span><span class="v" id="vCount">—</span></div>
+      </div>
+
+      <div class="tip">
+        解算流程：RSSI → 距离（<code>d = 10^((P1m − RSSI) / 10n)</code>）→ 加权最小二乘三边定位；
+        信标近似共线时自动退化为 <code>1/d²</code> 加权质心，不返回假坐标
+      </div>
+    </section>
+  </div>
+
+  <!-- 历史记录 -->
+  <section class="card wide">
+    <h2>导航历史记录 <span class="tag">GET /nav/history?page=1&amp;size=5</span></h2>
+    <div class="hint">多级联查：用户 → 导航记录 → 轨迹点，列表页只返回轨迹点数，点开详情才取完整轨迹</div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:70px">编号</th><th>起点</th><th>终点</th><th style="width:90px">状态</th>
+          <th style="width:90px">里程(m)</th><th style="width:90px">轨迹点</th>
+          <th style="width:150px">开始时间</th><th style="width:150px">结束时间</th>
+        </tr>
+      </thead>
+      <tbody id="historyBody">
+        <tr><td colspan="8" style="color:#9aa6b6">加载中…</td></tr>
+      </tbody>
+    </table>
+    <div class="json" id="rawJson">// 最近一次接口响应</div>
+  </section>
+</main>
+
+<div class="foot">演示页仅用于展示后端接口行为，坐标与信标数据来自现场台账示例。</div>
+
+<script>
+const API = 'http://127.0.0.1:8080';
+let token = '';
+let navId = null;
+let poiMap = {};
+
+const BEACONS = [
+  { mac: '48:87:2D:9E:6B:34', rssi: -68 },
+  { mac: '48:87:2D:9E:6B:35', rssi: -72 },
+  { mac: '48:87:2D:9E:4A:80', rssi: -75 }
+];
+
+function $(id) { return document.getElementById(id); }
+
+async function api(method, path, body) {
+  const opt = { method, headers: { 'Content-Type': 'application/json' } };
+  if (token) opt.headers['Authorization'] = 'Bearer ' + token;
+  if (body) opt.body = JSON.stringify(body);
+  const r = await fetch(API + path, opt);
+  const j = await r.json();
+  $('rawJson').textContent = '// ' + method + ' ' + path + '\n' + JSON.stringify(j, null, 2);
+  return j;
+}
+
+async function login() {
+  const j = await api('POST', '/auth/login', { username: 'student', password: '123456' });
+  token = j.data.token;
+  $('userText').textContent = j.data.realName + '（role=' + j.data.role + '）';
+}
+
+async function health() {
+  try {
+    const r = await fetch(API + '/health');
+    const j = await r.json();
+    $('dotSrv').className = 'dot';
+    $('srvText').textContent = '服务正常 · ' + j.data.status;
+  } catch (e) {
+    $('dotSrv').className = 'dot off';
+    $('srvText').textContent = '服务不可达';
+  }
+}
+
+async function loadPoi() {
+  const j = await api('GET', '/poi/list');
+  const opts = j.data.map(p =>
+    '<option value="' + p.id + '">' + p.name + '（' + p.building + ' ' + p.floorNo + 'F）</option>').join('');
+  $('startPoi').innerHTML = opts;
+  $('endPoi').innerHTML = opts;
+  j.data.forEach(p => poiMap[p.id] = p);
+  $('startPoi').value = j.data[0].id;
+  const end = j.data.find(p => p.floorId !== j.data[0].floorId) || j.data[1];
+  $('endPoi').value = end.id;
+}
+
+const STATUS_TEXT = { 1: '进行中', 2: '已完成', 3: '已中断' };
+
+async function startNav() {
+  const j = await api('POST', '/nav/start', {
+    startPoiId: Number($('startPoi').value),
+    endPoiId: Number($('endPoi').value)
+  });
+  if (j.code !== 0) { $('vNavStatus').innerHTML = '<span class="badge warn">' + j.msg + '</span>'; return; }
+  navId = j.data.navId;
+  $('vNavId').textContent = navId;
+  $('vNavStatus').innerHTML = '<span class="badge">' + STATUS_TEXT[j.data.status] + '</span>';
+  $('vStart').textContent = j.data.startPoiName || '当前位置';
+  $('vEnd').textContent = j.data.endPoiName;
+  $('vEndPos').textContent = 'x=' + j.data.endPoiX + '  y=' + j.data.endPoiY + '  z=' + j.data.endPoiZ;
+  $('vStartTime').textContent = j.data.startTime;
+  drawMap(null, []);
+}
+
+async function reportBeacon() {
+  if (!navId) { $('vPos').innerHTML = '<span class="badge warn">请先发起导航</span>'; return; }
+  const signals = BEACONS.map((b, i) => ({
+    mac: b.mac,
+    rssi: Number(document.querySelectorAll('.beacon .rssi')[i].textContent)
+  }));
+  const j = await api('POST', '/nav/beacon', { navId, signals });
+  if (j.code !== 0) { $('vPos').innerHTML = '<span class="badge warn">' + j.msg + '</span>'; return; }
+  renderLocate(j.data);
+}
+
+async function pullLocation() {
+  if (!navId) return;
+  const j = await api('GET', '/nav/location?navId=' + navId);
+  if (j.code === 0) renderLocate(j.data);
+}
+
+function renderLocate(d) {
+  $('vPos').textContent = 'x=' + d.x + '  y=' + d.y + '  z=' + d.z;
+  $('vFloor').textContent = 'floorId = ' + d.floorId;
+  $('vSource').innerHTML = '<span class="badge">' + d.source + '</span>';
+  $('vCount').textContent = d.beaconCount + ' 个';
+  drawMap(d, BEACONS);
+}
+
+async function finishNav(abort) {
+  if (!navId) return;
+  const j = await api('POST', abort ? '/nav/abort' : '/nav/finish',
+    abort ? { navId } : { navId, track: JSON.stringify([{ x: 331.5, y: 18.9, z: 20.4 }, { x: 335.2, y: 18.9, z: 19.8 }]) });
+  if (j.code === 0) {
+    $('vNavStatus').innerHTML = '<span class="badge gray">' + STATUS_TEXT[j.data.status] + '</span>';
+    await loadHistory();
+  }
+}
+
+async function loadHistory() {
+  const j = await api('GET', '/nav/history?page=1&size=5');
+  const rows = j.data.records;
+  if (!rows.length) {
+    $('historyBody').innerHTML = '<tr><td colspan="8" style="color:#9aa6b6">暂无记录，先发起一次导航</td></tr>';
+    return;
+  }
+  $('historyBody').innerHTML = rows.map(r => {
+    const cls = r.status === 2 ? 'badge' : (r.status === 3 ? 'badge gray' : 'badge warn');
+    return '<tr><td class="num">' + r.id + '</td><td>' + (r.startPoiName || '当前位置') + '</td><td>' + r.endPoiName +
+      '</td><td><span class="' + cls + '">' + STATUS_TEXT[r.status] + '</span></td>' +
+      '<td class="num">' + (r.mileage == null ? '—' : r.mileage) + '</td>' +
+      '<td class="num">' + r.trackPoints + '</td>' +
+      '<td class="num">' + r.startTime + '</td>' +
+      '<td class="num">' + (r.endTime || '—') + '</td></tr>';
+  }).join('');
+}
+
+function drawMap(loc, beacons) {
+  const c = $('map'), g = c.getContext('2d');
+  const W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = '#e8eef6'; g.lineWidth = 1;
+  for (let x = 0; x <= W; x += 38) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  for (let y = 0; y <= H; y += 38) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+
+  g.fillStyle = '#f2f6fb'; g.strokeStyle = '#d6e0ec';
+  g.fillRect(24, 40, 332, 60); g.strokeRect(24, 40, 332, 60);
+  g.fillStyle = '#8b97a8'; g.font = '11px Microsoft YaHei';
+  g.fillText('五楼东侧走廊', 34, 34);
+
+  // 三个信标
+  const bx = [96, 190, 284], by = 70;
+  bx.forEach((x, i) => {
+    g.beginPath(); g.arc(x, by, 4, 0, Math.PI * 2);
+    g.fillStyle = '#f59e0b'; g.fill();
+    g.fillStyle = '#8b6b1f'; g.font = '10px Consolas';
+    g.fillText('B' + (i + 1), x - 7, by - 9);
+  });
+
+  if (loc) {
+    // 把 x/z 映射到画布
+    const px = 24 + ((loc.z - 18.5) / 4.5) * 332;
+    const py = 40 + ((loc.x - 328) / 12) * 60;
+    g.beginPath(); g.arc(px, py, 9, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(34,197,94,.18)'; g.fill();
+    g.beginPath(); g.arc(px, py, 5, 0, Math.PI * 2);
+    g.fillStyle = '#16a34a'; g.fill();
+    g.strokeStyle = '#16a34a'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(px, py); g.lineTo(px + 20, py + 22); g.stroke();
+    g.fillStyle = '#15803d'; g.font = 'bold 11px Consolas';
+    g.fillText('(' + loc.x + ', ' + loc.z + ')', px + 22, py + 36);
+  }
+}
+
+function buildBeacons() {
+  $('beaconList').innerHTML = BEACONS.map((b, i) =>
+    '<div class="beacon"><span class="mac">' + b.mac + '</span>' +
+    '<input type="range" min="-95" max="-40" value="' + b.rssi + '" oninput="this.parentNode.querySelector(\'.rssi\').textContent=this.value">' +
+    '<span class="rssi">' + b.rssi + '</span></div>').join('');
+}
+
+async function boot() {
+  buildBeacons();
+  await health();
+  await login();
+  await loadPoi();
+  await loadHistory();
+  const auto = new URLSearchParams(location.search).get('auto');
+  if (auto === '1') {
+    await startNav();
+    await new Promise(r => setTimeout(r, 250));
+    await reportBeacon();
+    await new Promise(r => setTimeout(r, 250));
+    await finishNav(false);
+    await startNav();
+    await new Promise(r => setTimeout(r, 250));
+    await reportBeacon();
+    await new Promise(r => setTimeout(r, 300));
+    await loadHistory();
+  }
+}
+
+$('btnStart').onclick = startNav;
+$('btnFinish').onclick = () => finishNav(false);
+$('btnAbort').onclick = () => finishNav(true);
+$('btnBeacon').onclick = reportBeacon;
+$('btnLocate').onclick = pullLocation;
+
+boot();
+</script>
+</body>
+</html>
