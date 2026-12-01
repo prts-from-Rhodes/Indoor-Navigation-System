@@ -1,0 +1,51 @@
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: campus-nav-server
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:campus_nav}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+    # 默认值适配本机开发环境；其他机器用环境变量覆盖，避免把真实口令写进仓库
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:123456}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 10000
+
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    # 保留 null 字段，保证响应结构稳定（Unity 侧按固定字段解析更省事）
+    default-property-inclusion: always
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+
+# JWT 配置
+campusnav:
+  jwt:
+    secret: ${JWT_SECRET:campus-nav-indoor-outdoor-navigation-system-jwt-secret-key-2026}
+    expire-hours: 24
+    header: Authorization
+    prefix: "Bearer "
+  # 室内定位：对数距离路径损耗模型参数（来自现场实测）
+  locate:
+    rssi-at-1m: -62.0
+    path-loss-exponent: 2.3
+
+logging:
+  level:
+    com.qst.campusnav: debug

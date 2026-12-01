@@ -166,5 +166,11 @@ client/CampusNav/[Mm]emory[Cc]aptures/
 client/CampusNav/[Rr]ecordings/
 client/CampusNav/.plastic/
 
-# Office 打开文件时生成的临时锁文件（如 assets/~$beacon-ledger.xlsx）
+# ============================================================
+# 后端 Maven 构建产物（/target/ 只匹配仓库根，需显式补 server）
+# ============================================================
+server/target/
+*.class
+
+# Office 打开文件时生成的临时锁文件（如 assets/~$beacon-ledger.xlsx、~$xxx.docx）
 ~$*

@@ -1,0 +1,1089 @@
+openapi: 3.0.3
+
+info:
+  title: 校园室内外一体化导航系统 API
+  version: 1.1.0
+  description: |
+    基于 Unity3D 的校园导航系统服务端接口。
+
+    - 除 `/auth/login`、`/auth/register`、`/health` 外，所有接口需在请求头携带 `Authorization: Bearer <token>`
+    - 统一响应体：`{ "code": 0, "msg": "ok", "data": ... }`
+    - 坐标单位米，局部直角坐标系（X 东 / Z 北 / Y 上）
+    - 时间格式 `yyyy-MM-dd HH:mm:ss`，时区 `Asia/Shanghai`
+    - 数据库字段按《需求分析与系统设计》3.2.1～3.2.3 命名（`poi_name`/`x_pos`/`audit_status` 等），
+      对外 JSON 仍用精简字段名（`name`/`x`/`auditStatus` 由实体映射），前端按本规范取值即可
+    - `DELETE /poi/{id}` 语义为**停用**（`audit_status=0`），不是物理删除
+  contact:
+    name: 彭程（后端）
+servers:
+  - url: http://localhost:8080
+    description: 本地开发环境
+
+tags:
+  - name: Auth
+    description: 认证
+  - name: Nav
+    description: 导航生命周期
+  - name: Poi
+    description: POI 查询与维护（停用代替删除）
+  - name: Floor
+    description: 楼层与 3D 模型资源
+  - name: Schedule
+    description: 课表与教室状态
+  - name: System
+    description: 系统
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: 健康检查
+      security: []
+      responses:
+        '200':
+          description: 服务正常
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/HealthVO'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: 登录
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginReq'
+            example:
+              username: student
+              password: '123456'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/LoginVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: 注册（注册成功即登录）
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterReq'
+            example:
+              username: zhangsan
+              password: '123456'
+              realName: 张三
+              role: 2
+      responses:
+        '200':
+          description: 注册成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/LoginVO'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /nav/start:
+    post:
+      tags: [Nav]
+      summary: 发起导航
+      description: |
+        校验终点 POI 存在后创建「进行中」记录。
+
+        - 同一用户不允许同时存在两条进行中的导航（409）
+        - `startX`/`startZ` 优先于 `startPoiId` 的坐标
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NavStartReq'
+            example:
+              endPoiId: 6
+              startPoiId: 1
+      responses:
+        '200':
+          description: 导航已发起
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/NavStartVO'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /nav/beacon:
+    post:
+      tags: [Nav]
+      summary: 上报 BLE 信号并解算位置
+      description: |
+        RSSI 转距离 `d = 10^((P1m - RSSI) / (10 * n))`，P1m=-62 dBm、n=2.3。
+        按楼层分组后取观测最多的楼层，做最小二乘三边定位；
+        有效信标少于 3 个时退化为最强信号信标位置。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BeaconReportReq'
+            example:
+              navId: 12
+              signals:
+                - mac: '48:87:2D:9E:6B:34'
+                  rssi: -68
+                - mac: '48:87:2D:9E:6B:35'
+                  rssi: -72
+                - mac: '48:87:2D:9E:4A:80'
+                  rssi: -75
+      responses:
+        '200':
+          description: 解算成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/LocationVO'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /nav/location:
+    get:
+      tags: [Nav]
+      summary: 拉取最近一次解算坐标
+      parameters:
+        - name: navId
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 最近一次定位结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/LocationVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 该导航尚未解算过位置，需先调用 /nav/beacon
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /nav/finish:
+    post:
+      tags: [Nav]
+      summary: 正常完成导航（1 → 2）
+      description: 写入轨迹与里程；`mileage` 不传时由 `track` 逐点累加平面距离推算。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NavFinishReq'
+            example:
+              navId: 12
+              track: '[{"x":331.5,"y":18.91,"z":20.43},{"x":335.2,"y":18.90,"z":19.88}]'
+      responses:
+        '200':
+          description: 导航已完成
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/NavHistoryVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /nav/abort:
+    post:
+      tags: [Nav]
+      summary: 中断导航（1 → 3）
+      description: 中断是终态，不保存轨迹与里程。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NavAbortReq'
+            example:
+              navId: 12
+      responses:
+        '200':
+          description: 导航已中断
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/NavHistoryVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /nav/history:
+    get:
+      tags: [Nav]
+      summary: 历史记录分页（多级联查）
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            format: int64
+            default: 1
+            minimum: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            format: int64
+            default: 10
+            minimum: 1
+            maximum: 200
+        - name: withTrack
+          in: query
+          description: 是否返回完整轨迹，列表页建议 false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: 分页结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/NavHistoryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /nav/{id}:
+    get:
+      tags: [Nav]
+      summary: 单条导航记录详情（含完整轨迹）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 记录详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/NavHistoryVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /poi/list:
+    get:
+      tags: [Poi]
+      summary: 查询 POI 列表
+      parameters:
+        - name: floorId
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: category
+          in: query
+          description: 'classroom / office / toilet / stairs / exit / canteen'
+          schema:
+            type: string
+        - name: includeDisabled
+          in: query
+          description: 是否返回已停用 POI，默认 false；仅管理员传了才生效，普通用户一律只返回生效数据
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: POI 列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PoiVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /poi/maintain:
+    post:
+      tags: [Poi]
+      summary: 录入 / 维护 POI（管理员）
+      description: '`id` 为空表示新增，非空表示修改；同楼层内名称不可重复。'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PoiReq'
+            example:
+              name: 404 实验室
+              category: classroom
+              floorId: 1
+              x: 361.5
+              y: 14.5
+              z: 17.4
+              description: 四楼西侧新增
+      responses:
+        '200':
+          description: 保存后的 POI
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PoiVO'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /poi/{id}:
+    delete:
+      tags: [Poi]
+      summary: 停用 POI（管理员，非物理删除）
+      description: |-
+        《需求分析与系统设计》B4 要求「不提供删除操作，以停用代替物理删除」，
+        因此本接口只把 `audit_status` 置为 0：
+        - 停用后 `GET /poi/list` 默认不再返回；
+        - 管理员传 `includeDisabled=true` 仍可查到；
+        - 历史导航记录与课表的引用不受影响；
+        - 恢复时调 `POST /poi/maintain` 并带 `"enabled": true`。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 已停用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+              example:
+                code: 0
+                msg: 已停用
+                data: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /floor/list:
+    get:
+      tags: [Floor]
+      summary: 楼层与 3D 模型资源
+      description: 客户端按 `mapFile` 加载对应楼层场景；`mapWidth`/`mapHeight` 用于坐标换算与边界裁剪。
+      parameters:
+        - name: building
+          in: query
+          description: 楼栋名，如「双理楼」；不传返回全部
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 楼层列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/FloorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /schedule/list:
+    get:
+      tags: [Schedule]
+      summary: 个人课表
+      responses:
+        '200':
+          description: 课表数组，按星期与开始时间排序
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ScheduleVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /schedule/classroom-status:
+    get:
+      tags: [Schedule]
+      summary: 教室实时状态
+      description: |
+        `poiId` 与 `floorId` 至少传一个，都传时以 `poiId` 为准。
+        当前时间落在 `[startTime, endTime]` 内判为 `busy`；当天无课但有排课记录判为 `idle`
+        并给出最近一节课倒计时；整张课表里从未排过课的教室判为 `unknown`（课程记录缺失，不臆断为空闲）。
+      parameters:
+        - name: poiId
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: floorId
+          in: query
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 教室状态列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ClassroomStatusVO'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    BadRequest:
+      description: 参数错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Result'
+          example:
+            code: 400
+            msg: 参数校验失败
+            data: null
+    Unauthorized:
+      description: 未认证 / token 失效 / 用户名或密码错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Result'
+          example:
+            code: 401
+            msg: 未登录或登录已过期
+            data: null
+    Forbidden:
+      description: 无权限
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Result'
+          example:
+            code: 403
+            msg: 需要管理员权限
+            data: null
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Result'
+          example:
+            code: 404
+            msg: 资源不存在
+            data: null
+    Conflict:
+      description: 状态冲突
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Result'
+          example:
+            code: 409
+            msg: 该导航已结束，不能重复操作
+            data: null
+
+  schemas:
+    Result:
+      type: object
+      required: [code, msg]
+      properties:
+        code:
+          type: integer
+          description: 0 表示成功，其余为错误码
+          example: 0
+        msg:
+          type: string
+          example: ok
+        data:
+          nullable: true
+
+    HealthVO:
+      type: object
+      properties:
+        service:
+          type: string
+          example: campus-nav-server
+        status:
+          type: string
+          example: UP
+        time:
+          type: string
+          format: date-time
+
+    LoginReq:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+        password:
+          type: string
+          minLength: 6
+          maxLength: 64
+
+    RegisterReq:
+      type: object
+      required: [username, password, role]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+        password:
+          type: string
+          minLength: 6
+          maxLength: 64
+        realName:
+          type: string
+          maxLength: 50
+        role:
+          type: integer
+          enum: [1, 2, 3]
+          description: 1 管理员 / 2 学生 / 3 老师；管理员不开放自助注册
+
+    LoginVO:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: integer
+          format: int64
+          description: 有效期（秒）
+          example: 86400
+        userId:
+          type: integer
+          format: int64
+        username:
+          type: string
+        realName:
+          type: string
+        role:
+          type: integer
+          enum: [1, 2, 3]
+          description: 1 管理员 / 2 学生 / 3 老师
+
+    NavStartReq:
+      type: object
+      required: [endPoiId]
+      properties:
+        endPoiId:
+          type: integer
+          format: int64
+        startPoiId:
+          type: integer
+          format: int64
+          description: 为空表示从当前位置出发
+        startX:
+          type: number
+          format: double
+        startZ:
+          type: number
+          format: double
+
+    NavStartVO:
+      type: object
+      properties:
+        navId:
+          type: integer
+          format: int64
+        status:
+          type: integer
+          enum: [1]
+        startPoiId:
+          type: integer
+          format: int64
+          nullable: true
+        startPoiName:
+          type: string
+          nullable: true
+        endPoiId:
+          type: integer
+          format: int64
+        endPoiName:
+          type: string
+        endFloorId:
+          type: integer
+          format: int64
+        endPoiX:
+          type: number
+        endPoiY:
+          type: number
+        endPoiZ:
+          type: number
+        startTime:
+          type: string
+          format: date-time
+
+    BeaconReportReq:
+      type: object
+      required: [navId, signals]
+      properties:
+        navId:
+          type: integer
+          format: int64
+        signals:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/BeaconSignal'
+
+    BeaconSignal:
+      type: object
+      required: [mac, rssi]
+      properties:
+        mac:
+          type: string
+          pattern: '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$'
+          example: '48:87:2D:9E:6B:34'
+        rssi:
+          type: number
+          format: double
+          minimum: -120
+          maximum: 0
+          example: -68
+
+    LocationVO:
+      type: object
+      properties:
+        floorId:
+          type: integer
+          format: int64
+        x:
+          type: number
+          description: 东向坐标（米）
+        y:
+          type: number
+          description: 高度（米）
+        z:
+          type: number
+          description: 北向坐标（米）
+        source:
+          type: string
+          enum: [ble, gps]
+        timestamp:
+          type: string
+          format: date-time
+        beaconCount:
+          type: integer
+          description: 参与解算的信标数量，小于 3 时为退化定位
+
+    NavFinishReq:
+      type: object
+      required: [navId]
+      properties:
+        navId:
+          type: integer
+          format: int64
+        mileage:
+          type: number
+          description: 里程（米），不传则由 track 推算
+        track:
+          type: string
+          description: 轨迹点 JSON 字符串，形如 [{"x":1,"y":2,"z":3,"t":"..."}]
+
+    NavAbortReq:
+      type: object
+      required: [navId]
+      properties:
+        navId:
+          type: integer
+          format: int64
+
+    NavHistoryVO:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        startPoiId:
+          type: integer
+          format: int64
+          nullable: true
+        startPoiName:
+          type: string
+          nullable: true
+        endPoiId:
+          type: integer
+          format: int64
+          nullable: true
+        endPoiName:
+          type: string
+          nullable: true
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          type: integer
+          enum: [1, 2, 3]
+          description: 1 进行中 / 2 已完成 / 3 已取消
+        mileage:
+          type: number
+          nullable: true
+        trackPoints:
+          type: integer
+          description: 轨迹点数量
+        withTrack:
+          type: boolean
+        track:
+          type: string
+          nullable: true
+          description: 轨迹 JSON 字符串，withTrack=false 时为 null
+
+    NavHistoryPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/NavHistoryVO'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int64
+
+    PoiReq:
+      type: object
+      required: [name, category, floorId, x]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 为空 = 新增，非空 = 修改
+          nullable: true
+        name:
+          type: string
+          maxLength: 100
+          description: 同楼层内不可与生效中的 POI 重名
+        category:
+          type: string
+          maxLength: 30
+        floorId:
+          type: integer
+          format: int64
+        x:
+          type: number
+          description: 东向坐标（米），入库 x_pos
+        y:
+          type: number
+          nullable: true
+          description: 高度（米），入库 z_pos；不传按 0 处理
+        z:
+          type: number
+          nullable: true
+          description: 北向坐标（米），入库 y_pos；不传按 0 处理
+        description:
+          type: string
+          maxLength: 255
+          nullable: true
+        enabled:
+          type: boolean
+          nullable: true
+          description: 置 true 可将已停用 POI 重新启用；不传保持原状态
+
+    PoiVO:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        category:
+          type: string
+        floorId:
+          type: integer
+          format: int64
+        building:
+          type: string
+        floorNo:
+          type: integer
+        x:
+          type: number
+          description: 东向坐标（来自 x_pos）
+        y:
+          type: number
+          description: 高度（来自 z_pos）
+        z:
+          type: number
+          description: 北向坐标（来自 y_pos）
+        description:
+          type: string
+          nullable: true
+        uploaderId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 最后录入／维护该 POI 的管理员 id
+        auditStatus:
+          type: integer
+          description: 3 生效（客户端可见）/ 0 停用（仅管理端可见）
+          enum: [0, 3]
+
+    FloorVO:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        buildingName:
+          type: string
+          description: 楼栋名称，如「双理楼」
+        floorNum:
+          type: integer
+          description: 楼层号，可为负（地下层）
+        floorName:
+          type: string
+          description: 楼层显示名，如「四楼」
+        mapFile:
+          type: string
+          nullable: true
+          description: 该楼层 3D 模型／遥感图资源路径（Addressables 地址）
+        mapWidth:
+          type: number
+          description: 地图宽度（米）
+        mapHeight:
+          type: number
+          description: 地图高度（米）
+
+    ScheduleVO:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        courseCode:
+          type: string
+        courseName:
+          type: string
+        teacherName:
+          type: string
+        weekDay:
+          type: integer
+          minimum: 1
+          maximum: 7
+          description: 1 周一 … 7 周日
+        startTime:
+          type: string
+          example: '08:00'
+        endTime:
+          type: string
+          example: '09:40'
+        weekStart:
+          type: integer
+        weekEnd:
+          type: integer
+        poiId:
+          type: integer
+          format: int64
+        classroomName:
+          type: string
+        building:
+          type: string
+        floorNo:
+          type: integer
+
+    ClassroomStatusVO:
+      type: object
+      properties:
+        poiId:
+          type: integer
+          format: int64
+        classroomName:
+          type: string
+        status:
+          type: string
+          enum: [busy, idle, unknown]
+        statusText:
+          type: string
+          enum: [上课中, 空闲, 未知]
+        courseName:
+          type: string
+          nullable: true
+        teacherName:
+          type: string
+          nullable: true
+        timeRange:
+          type: string
+          nullable: true
+          example: 08:00-09:40
+        minutesToStart:
+          type: integer
+          format: int64
+          nullable: true
+          description: 距下一节课开始的分钟数；上课中为 0；当天无课或状态未知为 null
