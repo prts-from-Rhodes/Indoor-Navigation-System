@@ -12,6 +12,7 @@ import com.qst.campusnav.mapper.FloorMapper;
 import com.qst.campusnav.mapper.PoiMapper;
 import com.qst.campusnav.mapper.ScheduleMapper;
 import com.qst.campusnav.mapper.UserMapper;
+import com.qst.campusnav.security.UserContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
@@ -53,10 +54,10 @@ public class DataInitializer implements CommandLineRunner {
 
         log.info("=== 开始导入演示数据 ===");
 
-        // 1. 演示账号（README 中约定的三个账号）
-        User admin = user("admin", "系统管理员", 3);
-        User teacher = user("teacher", "张老师", 2);
-        User student = user("student", "李同学", 1);
+        // 1. 演示账号（角色口径见设计文档 2.1.1：1 管理员 / 2 学生 / 3 老师）
+        User admin = user("admin", "系统管理员", UserContext.ROLE_ADMIN);
+        User teacher = user("teacher", "张老师", UserContext.ROLE_TEACHER);
+        User student = user("student", "李同学", UserContext.ROLE_STUDENT);
 
         // 2. 楼层：双理楼 4 层、5 层
         Floor f4 = floor("双理楼", 4, "四楼", 60, 30);

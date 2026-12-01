@@ -94,7 +94,7 @@ paths:
               username: zhangsan
               password: '123456'
               realName: 张三
-              role: 1
+              role: 2
       responses:
         '200':
           description: 注册成功
@@ -500,7 +500,8 @@ paths:
       summary: 教室实时状态
       description: |
         `poiId` 与 `floorId` 至少传一个，都传时以 `poiId` 为准。
-        当前时间落在 `[startTime, endTime]` 内判为 `busy`，否则 `idle` 并给出最近一节课倒计时。
+        当前时间落在 `[startTime, endTime]` 内判为 `busy`；当天无课但有排课记录判为 `idle`
+        并给出最近一节课倒计时；整张课表里从未排过课的教室判为 `unknown`（课程记录缺失，不臆断为空闲）。
       parameters:
         - name: poiId
           in: query
@@ -651,7 +652,7 @@ components:
         role:
           type: integer
           enum: [1, 2, 3]
-          description: 1 学生 / 2 教师 / 3 管理员
+          description: 1 管理员 / 2 学生 / 3 老师；管理员不开放自助注册
 
     LoginVO:
       type: object
@@ -677,6 +678,7 @@ components:
         role:
           type: integer
           enum: [1, 2, 3]
+          description: 1 管理员 / 2 学生 / 3 老师
 
     NavStartReq:
       type: object
@@ -969,10 +971,10 @@ components:
           type: string
         status:
           type: string
-          enum: [busy, idle]
+          enum: [busy, idle, unknown]
         statusText:
           type: string
-          enum: [上课中, 空闲]
+          enum: [上课中, 空闲, 未知]
         courseName:
           type: string
           nullable: true
@@ -987,4 +989,4 @@ components:
           type: integer
           format: int64
           nullable: true
-          description: 距下一节课开始的分钟数；上课中为 0；当天无课为 null
+          description: 距下一节课开始的分钟数；上课中为 0；当天无课或状态未知为 null

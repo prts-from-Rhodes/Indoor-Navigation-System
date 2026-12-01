@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -99,19 +100,41 @@ public class ScheduleService {
         Map<Long, Course> courseMap = loadCourses(todaySchedules);
         Map<Long, User> teacherMap = loadTeachers(courseMap.values());
 
+        // 设计文档 C3：课程记录缺失时标为「未知」，不默认空闲。
+        // 判定口径：该教室在整张课表里从未出现过任何排课，视为元数据缺失；
+        // 有排课但今天没课，才是真正的「空闲」。
+        List<Schedule> everScheduled = scheduleMapper.selectList(new LambdaQueryWrapper<Schedule>()
+                .in(Schedule::getPoiId, poiIds)
+                .select(Schedule::getPoiId));
+        Set<Long> scheduledPoiIds = everScheduled.stream()
+                .map(Schedule::getPoiId)
+                .collect(Collectors.toSet());
+
         List<ApiVO.ClassroomStatusVO> result = new ArrayList<>(classrooms.size());
         for (Poi poi : classrooms) {
-            result.add(judge(poi, byPoi.getOrDefault(poi.getId(), List.of()), courseMap, teacherMap, now));
+            result.add(judge(poi, byPoi.getOrDefault(poi.getId(), List.of()), courseMap, teacherMap,
+                    now, scheduledPoiIds.contains(poi.getId())));
         }
         return result;
     }
 
     /**
-     * 判定单个教室状态：当前时段有课 → busy；否则 idle，并给出最近一节课还有多久开始。
+     * 判定单个教室状态：当前时段有课 → busy；无课但有排课记录 → idle 并给出最近一节课倒计时；
+     * 从未排过课 → unknown（课程记录缺失，不臆断为空闲）。
      */
     private ApiVO.ClassroomStatusVO judge(Poi poi, List<Schedule> schedules,
                                           Map<Long, Course> courseMap, Map<Long, User> teacherMap,
-                                          LocalDateTime now) {
+                                          LocalDateTime now, boolean everScheduled) {
+        if (!everScheduled) {
+            return ApiVO.ClassroomStatusVO.builder()
+                    .poiId(poi.getId())
+                    .classroomName(poi.getName())
+                    .status("unknown")
+                    .statusText("未知")
+                    .minutesToStart(null)
+                    .build();
+        }
+
         LocalTime nowTime = now.toLocalTime();
 
         Schedule ongoing = null;

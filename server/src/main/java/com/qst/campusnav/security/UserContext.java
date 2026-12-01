@@ -9,10 +9,14 @@ import lombok.Data;
  */
 public final class UserContext {
 
-    /** 角色常量：与 t_user.role 的取值一致 */
-    public static final int ROLE_STUDENT = 1;
-    public static final int ROLE_TEACHER = 2;
-    public static final int ROLE_ADMIN = 3;
+    /**
+     * 角色常量：严格对齐《需求分析与系统设计 v4》2.1.1 与 3.2.2 的口径。
+     * <p>1 管理员 / 2 学生 / 3 老师。文档在多处（角色表、关系模式、部署与身份设计）
+     * 重复了这一映射，前后端必须以它为准。</p>
+     */
+    public static final int ROLE_ADMIN = 1;
+    public static final int ROLE_STUDENT = 2;
+    public static final int ROLE_TEACHER = 3;
 
     private static final ThreadLocal<CurrentUser> HOLDER = new ThreadLocal<>();
 

@@ -6,6 +6,7 @@ import com.qst.campusnav.dto.AuthDTO;
 import com.qst.campusnav.entity.User;
 import com.qst.campusnav.mapper.UserMapper;
 import com.qst.campusnav.security.JwtUtil;
+import com.qst.campusnav.security.UserContext;
 import com.qst.campusnav.vo.ApiVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -38,10 +39,14 @@ public class AuthService {
 
     @Transactional
     public ApiVO.LoginVO register(AuthDTO.RegisterReq req) {
-        if (!Integer.valueOf(1).equals(req.getRole())
-                && !Integer.valueOf(2).equals(req.getRole())
-                && !Integer.valueOf(3).equals(req.getRole())) {
-            throw BusinessException.badRequest("角色取值只能为 1（学生）/ 2（教师）/ 3（管理员）");
+        // 设计文档 2.1.1：管理员(1) 由系统初始化/后台创建，不开放自助注册，
+        // 否则任何人都能把自己注册成管理员，角色鉴权形同虚设。
+        if (Integer.valueOf(UserContext.ROLE_ADMIN).equals(req.getRole())) {
+            throw BusinessException.forbidden("管理员账号不开放自助注册");
+        }
+        if (!Integer.valueOf(UserContext.ROLE_STUDENT).equals(req.getRole())
+                && !Integer.valueOf(UserContext.ROLE_TEACHER).equals(req.getRole())) {
+            throw BusinessException.badRequest("角色取值只能为 2（学生）/ 3（老师）");
         }
 
         Long exists = userMapper.selectCount(new LambdaQueryWrapper<User>()
