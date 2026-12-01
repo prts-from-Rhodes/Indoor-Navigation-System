@@ -27,6 +27,11 @@
 | `diagrams/包图-uc1-uc2.png` | 上面 draw.io 的导出预览图 |
 | `diagrams/设计类图-uc1-uc2.drawio` | 设计类图（三段式 + 可见性 + 关联/依赖），10 个类，同上两条链路 |
 | `diagrams/设计类图-uc1-uc2.png` | 上面 draw.io 的导出预览图 |
+| `diagrams/交互图-uc1-uc2.drawio` | 交互模型 4 页：uc-2 顺序图／通信图、uc-1 顺序图／通信图 |
+| `diagrams/顺序图-uc2-发起导航.png` | uc-2 发起导航顺序图（6 对象、12 条消息） |
+| `diagrams/通信图-uc2-发起导航.png` | uc-2 发起导航通信图（嵌套序号 1 → 1.5） |
+| `diagrams/顺序图-uc1-实时定位.png` | uc-1 BLE 实时定位顺序图（6 对象、11 条消息） |
+| `diagrams/通信图-uc1-实时定位.png` | uc-1 BLE 实时定位通信图（嵌套序号 1 → 1.3.2） |
 
 ## 字段口径提醒
 
