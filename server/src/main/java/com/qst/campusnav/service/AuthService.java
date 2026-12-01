@@ -27,8 +27,7 @@ public class AuthService {
     private final JwtUtil jwtUtil;
 
     public ApiVO.LoginVO login(AuthDTO.LoginReq req) {
-        User user = userMapper.selectOne(new LambdaQueryWrapper<User>()
-                .eq(User::getUsername, req.getUsername()));
+        User user = userMapper.selectByUsername(req.getUsername());
 
         // 统一提示，避免枚举用户名
         if (user == null || !passwordEncoder.matches(req.getPassword(), user.getPassword())) {
@@ -49,9 +48,8 @@ public class AuthService {
             throw BusinessException.badRequest("角色取值只能为 2（学生）/ 3（老师）");
         }
 
-        Long exists = userMapper.selectCount(new LambdaQueryWrapper<User>()
-                .eq(User::getUsername, req.getUsername()));
-        if (exists != null && exists > 0) {
+        long exists = userMapper.countByUsername(req.getUsername());
+        if (exists > 0) {
             throw BusinessException.conflict("用户名已存在：" + req.getUsername());
         }
 

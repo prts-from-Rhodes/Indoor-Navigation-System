@@ -44,14 +44,8 @@ public class PoiService {
     public List<ApiVO.PoiVO> list(Long floorId, String category, Boolean includeDisabled) {
         boolean withDisabled = Boolean.TRUE.equals(includeDisabled) && isAdmin();
 
-        LambdaQueryWrapper<Poi> wrapper = new LambdaQueryWrapper<Poi>()
-                .eq(floorId != null, Poi::getFloorId, floorId)
-                .eq(StringUtils.hasText(category), Poi::getPoiType, category)
-                .eq(!withDisabled, Poi::getAuditStatus, Poi.AUDIT_EFFECTIVE)
-                .orderByAsc(Poi::getFloorId)
-                .orderByAsc(Poi::getId);
-
-        return toVOList(poiMapper.selectList(wrapper));
+        // 条件固定且会被两个端点复用，下沉到 Mapper；默认只返回生效项
+        return toVOList(poiMapper.selectByCondition(floorId, category, withDisabled));
     }
 
     /**
@@ -129,8 +123,10 @@ public class PoiService {
         if (Integer.valueOf(Poi.AUDIT_DISABLED).equals(poi.getAuditStatus())) {
             throw BusinessException.conflict("该 POI 已是停用状态");
         }
-        poi.setAuditStatus(Poi.AUDIT_DISABLED);
-        poiMapper.updateById(poi);
+        // 条件更新：只有仍生效时才置 0，避免并发停用互相覆盖
+        if (poiMapper.disableById(id) == 0) {
+            throw BusinessException.conflict("该 POI 已是停用状态");
+        }
         log.info("POI 已停用 id={} name={}", poi.getId(), poi.getPoiName());
     }
 

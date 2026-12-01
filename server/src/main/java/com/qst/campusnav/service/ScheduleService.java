@@ -24,6 +24,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -76,11 +77,7 @@ public class ScheduleService {
             classrooms = List.of(poi);
         } else {
             // 只把分类为 classroom 的 POI 视为教室
-            classrooms = poiMapper.selectList(new LambdaQueryWrapper<Poi>()
-                    .eq(Poi::getFloorId, floorId)
-                    .eq(Poi::getPoiType, "classroom")
-                    .eq(Poi::getAuditStatus, Poi.AUDIT_EFFECTIVE)
-                    .orderByAsc(Poi::getId));
+            classrooms = poiMapper.selectEffectiveByFloorAndType(floorId, "classroom");
             if (classrooms.isEmpty()) {
                 throw BusinessException.notFound("该楼层下没有登记教室：" + floorId);
             }
@@ -91,9 +88,7 @@ public class ScheduleService {
         List<Long> poiIds = classrooms.stream().map(Poi::getId).toList();
 
         // 一次性取出这些教室当天的排课，避免 N+1
-        List<Schedule> todaySchedules = scheduleMapper.selectList(new LambdaQueryWrapper<Schedule>()
-                .in(Schedule::getPoiId, poiIds)
-                .eq(Schedule::getWeekDay, weekDay));
+        List<Schedule> todaySchedules = scheduleMapper.selectByPoiIdsAndWeekDay(poiIds, weekDay);
 
         Map<Long, List<Schedule>> byPoi = todaySchedules.stream()
                 .collect(Collectors.groupingBy(Schedule::getPoiId));
@@ -104,12 +99,7 @@ public class ScheduleService {
         // 设计文档 C3：课程记录缺失时标为「未知」，不默认空闲。
         // 判定口径：该教室在整张课表里从未出现过任何排课，视为元数据缺失；
         // 有排课但今天没课，才是真正的「空闲」。
-        List<Schedule> everScheduled = scheduleMapper.selectList(new LambdaQueryWrapper<Schedule>()
-                .in(Schedule::getPoiId, poiIds)
-                .select(Schedule::getPoiId));
-        Set<Long> scheduledPoiIds = everScheduled.stream()
-                .map(Schedule::getPoiId)
-                .collect(Collectors.toSet());
+        Set<Long> scheduledPoiIds = new HashSet<>(scheduleMapper.selectScheduledPoiIds(poiIds));
 
         List<ApiVO.ClassroomStatusVO> result = new ArrayList<>(classrooms.size());
         for (Poi poi : classrooms) {
@@ -234,7 +224,7 @@ public class ScheduleService {
             return Map.of();
         }
         List<Long> ids = schedules.stream().map(Schedule::getCourseId).distinct().toList();
-        return courseMapper.selectByIds(ids).stream()
+        return courseMapper.selectCoursesByIds(ids).stream()
                 .collect(Collectors.toMap(Course::getId, Function.identity(), (a, b) -> a));
     }
 

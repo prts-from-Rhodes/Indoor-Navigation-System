@@ -1,7 +1,6 @@
 package com.qst.campusnav.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -14,6 +13,7 @@ import com.qst.campusnav.mapper.PoiMapper;
 import com.qst.campusnav.mapper.UserMapper;
 import com.qst.campusnav.security.UserContext;
 import com.qst.campusnav.vo.ApiVO;
+import com.qst.campusnav.vo.NavHistoryRow;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -86,10 +86,8 @@ public class NavService {
         // 同一用户不允许同时存在两条进行中的导航。
         // 这里的 count 只用于给出友好提示；真正的并发保护在下面的唯一索引
         // uk_nav_ongoing_user（生成列 ongoing_user）——快照读拦不住并发，唯一索引能。
-        Long ongoing = navRecordMapper.selectCount(new LambdaQueryWrapper<NavRecord>()
-                .eq(NavRecord::getUserId, userId)
-                .eq(NavRecord::getStatus, STATUS_ONGOING));
-        if (ongoing != null && ongoing > 0) {
+        long ongoing = navRecordMapper.countOngoing(userId);
+        if (ongoing > 0) {
             throw BusinessException.conflict("已有进行中的导航，请先完成或中断");
         }
 
@@ -161,26 +159,16 @@ public class NavService {
         }
 
         LocalDateTime endTime = LocalDateTime.now();
-        int rows = navRecordMapper.update(null, new LambdaUpdateWrapper<NavRecord>()
-                .eq(NavRecord::getId, req.getNavId())
-                .eq(NavRecord::getStatus, STATUS_ONGOING)
-                .set(NavRecord::getStatus, STATUS_FINISHED)
-                .set(NavRecord::getEndTime, endTime)
-                .set(NavRecord::getTotalDistance, mileage)
-                .set(NavRecord::getTrackPoints, req.getTrack()));
+        int rows = navRecordMapper.finishIfOngoing(req.getNavId(), endTime, mileage, req.getTrack());
         if (rows == 0) {
             throw BusinessException.conflict("该导航已结束，请勿重复提交");
         }
 
-        record.setStatus(STATUS_FINISHED);
-        record.setEndTime(endTime);
-        record.setTotalDistance(mileage);
-        record.setTrackPoints(req.getTrack());
-
         lastLocationCache.remove(record.getId());
         log.info("导航完成 navId={} userId={} mileage={}", record.getId(), record.getUserId(), mileage);
 
-        return toHistoryVO(record, true);
+        // 回读一次联表结果，避免再单独查两次 POI 名称
+        return toHistoryVO(navRecordMapper.selectHistoryById(req.getNavId()), true);
     }
 
     /**
@@ -191,25 +179,15 @@ public class NavService {
         NavRecord record = requireOwnedOngoing(req.getNavId());
 
         LocalDateTime endTime = LocalDateTime.now();
-        int rows = navRecordMapper.update(null, new LambdaUpdateWrapper<NavRecord>()
-                .eq(NavRecord::getId, req.getNavId())
-                .eq(NavRecord::getStatus, STATUS_ONGOING)
-                .set(NavRecord::getStatus, STATUS_ABORTED)
-                .set(NavRecord::getEndTime, endTime)
-                .setSql("total_distance = NULL, track_points = NULL"));
+        int rows = navRecordMapper.abortIfOngoing(req.getNavId(), endTime);
         if (rows == 0) {
             throw BusinessException.conflict("该导航已结束，请勿重复提交");
         }
 
-        record.setStatus(STATUS_ABORTED);
-        record.setEndTime(endTime);
-        record.setTotalDistance(null);
-        record.setTrackPoints(null);
-
         lastLocationCache.remove(record.getId());
         log.info("导航中断 navId={} userId={}", record.getId(), record.getUserId());
 
-        return toHistoryVO(record, false);
+        return toHistoryVO(navRecordMapper.selectHistoryById(req.getNavId()), false);
     }
 
     /**
@@ -219,14 +197,13 @@ public class NavService {
      */
     public ApiVO.PageVO<ApiVO.NavHistoryVO> history(long page, long size, Boolean withTrack) {
         Long userId = UserContext.userId();
-        Page<NavRecord> p = new Page<>(page, size);
-        Page<NavRecord> result = navRecordMapper.selectPage(p, new LambdaQueryWrapper<NavRecord>()
-                .eq(NavRecord::getUserId, userId)
-                .orderByDesc(NavRecord::getStartTime));
+        // 一次联表取回整页记录（含起终点名称），不再逐条回查 POI
+        Page<NavHistoryRow> p = new Page<>(page, size);
+        Page<NavHistoryRow> result = navRecordMapper.selectHistoryPage(p, userId);
 
         boolean full = Boolean.TRUE.equals(withTrack);
         List<ApiVO.NavHistoryVO> records = new ArrayList<>();
-        for (NavRecord r : result.getRecords()) {
+        for (NavHistoryRow r : result.getRecords()) {
             records.add(toHistoryVO(r, full));
         }
 
@@ -242,16 +219,16 @@ public class NavService {
      * 单条记录详情（含完整轨迹）。
      */
     public ApiVO.NavHistoryVO detail(Long navId) {
-        NavRecord record = navRecordMapper.selectById(navId);
-        if (record == null) {
+        NavHistoryRow row = navRecordMapper.selectHistoryById(navId);
+        if (row == null) {
             throw BusinessException.notFound("导航记录不存在：" + navId);
         }
         Long userId = UserContext.userId();
         boolean admin = Integer.valueOf(UserContext.ROLE_ADMIN).equals(UserContext.require().getRole());
-        if (!admin && !record.getUserId().equals(userId)) {
+        if (!admin && !userId.equals(row.getUserId())) {
             throw BusinessException.forbidden("无权查看他人的导航记录");
         }
-        return toHistoryVO(record, true);
+        return toHistoryVO(row, true);
     }
 
     /**
@@ -271,9 +248,9 @@ public class NavService {
         return record;
     }
 
-    private ApiVO.NavHistoryVO toHistoryVO(NavRecord record, boolean withTrack) {
-        String startName = poiName(record.getStartPoiId());
-        String endName = poiName(record.getEndPoiId());
+    private ApiVO.NavHistoryVO toHistoryVO(NavHistoryRow record, boolean withTrack) {
+        String startName = record.getStartPoiName();
+        String endName = record.getEndPoiName();
         int points = 0;
         if (StringUtils.hasText(record.getTrackPoints())) {
             try {
@@ -300,14 +277,6 @@ public class NavService {
                 .withTrack(withTrack)
                 .track(withTrack ? record.getTrackPoints() : null)
                 .build();
-    }
-
-    private String poiName(Long poiId) {
-        if (poiId == null) {
-            return null;
-        }
-        Poi poi = poiMapper.selectById(poiId);
-        return poi == null ? null : poi.getPoiName();
     }
 
     /**

@@ -59,9 +59,7 @@ public class LocateService {
                 .distinct()
                 .toList();
 
-        List<Beacon> beacons = beaconMapper.selectList(new LambdaQueryWrapper<Beacon>()
-                .in(Beacon::getMacAddress, macs)
-                .eq(Beacon::getStatus, 1));
+        List<Beacon> beacons = beaconMapper.selectEnabledByMacs(macs);
 
         if (beacons.isEmpty()) {
             throw BusinessException.badRequest("上报的 MAC 未匹配到任何已启用信标，请核对信标台账");

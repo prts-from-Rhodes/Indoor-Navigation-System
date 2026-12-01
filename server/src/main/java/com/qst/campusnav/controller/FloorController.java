@@ -1,6 +1,5 @@
 package com.qst.campusnav.controller;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.qst.campusnav.common.Result;
 import com.qst.campusnav.entity.Floor;
 import com.qst.campusnav.mapper.FloorMapper;
@@ -32,10 +31,7 @@ public class FloorController {
      */
     @GetMapping("/list")
     public Result<List<ApiVO.FloorVO>> list(@RequestParam(required = false) String building) {
-        List<Floor> floors = floorMapper.selectList(new LambdaQueryWrapper<Floor>()
-                .eq(building != null && !building.isBlank(), Floor::getBuildingName, building)
-                .orderByAsc(Floor::getBuildingName)
-                .orderByAsc(Floor::getFloorNum));
+        List<Floor> floors = floorMapper.selectByBuilding(building);
 
         List<ApiVO.FloorVO> data = floors.stream()
                 .map(f -> ApiVO.FloorVO.builder()
