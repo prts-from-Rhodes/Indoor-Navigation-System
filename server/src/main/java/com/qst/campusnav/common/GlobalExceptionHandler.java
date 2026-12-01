@@ -7,10 +7,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.stream.Collectors;
 
@@ -53,10 +55,37 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(Result.fail(400, "参数缺失或类型不正确：" + e.getMessage()));
     }
 
+    /**
+     * 路径不存在：Spring 6 对无匹配 handler 的请求抛 NoResourceFoundException。
+     * <p>必须落 404，不能落到兜底分支变成 500 —— 否则前端无法区分
+     * 「接口没有」与「服务端崩了」。</p>
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<Result<Void>> handleNoHandler(NoResourceFoundException e) {
+        log.warn("接口不存在: {}", e.getResourcePath());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Result.fail(404, "接口不存在：" + e.getResourcePath()));
+    }
+
+    /**
+     * HTTP 方法不支持（例如对只读接口发 POST）：405，并回显该路径允许的方法。
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Result<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException e) {
+        String allowed = e.getSupportedHttpMethods() == null ? ""
+                : e.getSupportedHttpMethods().stream().map(Object::toString).collect(Collectors.joining("/"));
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .body(Result.fail(405, "该接口不支持 " + e.getMethod() + " 方法"
+                        + (allowed.isEmpty() ? "" : "，允许：" + allowed)));
+    }
+
+    /**
+     * 兜底：技术失败一律 500，但不把异常原文回传前端（会泄露类名、SQL、路径等内部信息）。
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> handleOther(Exception e) {
         log.error("未捕获异常", e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(Result.fail(500, "服务器内部错误：" + e.getMessage()));
+                .body(Result.fail(500, "服务器内部错误，请稍后重试"));
     }
 }
