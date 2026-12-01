@@ -1,0 +1,473 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mxfile host="app.diagrams.net" agent="WorkBuddy" version="24.7.17">
+  
+  
+  <diagram id="pkg-uc1-uc2" name="包图 uc-1 uc-2">
+    
+    
+    <mxGraphModel dx="1200" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="880" pageHeight="880" math="0" shadow="0">
+      
+      
+      <root>
+        
+        
+        <mxCell id="0"/>
+        
+        
+        <mxCell id="1" parent="0"/>
+        
+        
+        <mxCell id="client" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;dashed=1;dashPattern=6 5;rounded=1;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="60" y="14" width="300" height="54" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="client_t" value="«external» U3d 客户端" style="text;html=1;align=left;verticalAlign=middle;fontSize=15;fontStyle=1;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="74" y="20" width="280" height="20" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="client_s" value="HTTP + JSON，Bearer token，不依赖服务端类型" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="74" y="42" width="280" height="18" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="sys" value="com.qst.campusnav —— 仅列 uc-1／uc-2 涉及的包" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;verticalAlign=top;align=right;spacingRight=14;spacingTop=6;fontSize=15;fontStyle=1;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="30" y="92" width="800" height="738" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk13364t" value="controller" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="60" y="126" width="134" height="26" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk13364b" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="60" y="152" width="320" height="106" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk13364c0" value="NavController" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.3;fontSize=12;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="76" y="166" width="288" height="34" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk13364n1" value="uc-2：start / finish / abort" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="76" y="216" width="288" height="18" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk13364n2" value="uc-1：beacon / location" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="76" y="234" width="288" height="18" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk29197t" value="service" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="60" y="284" width="104" height="26" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk29197b" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="60" y="310" width="320" height="130" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk29197c0" value="NavService（状态机 / 归属校验）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.3;fontSize=12;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="76" y="324" width="288" height="34" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk29197c1" value="LocateService（RSSI → 三边定位）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.3;fontSize=12;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="76" y="366" width="288" height="34" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk29197n2" value="uc-2 建单与终态　uc-1 坐标解算" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="76" y="416" width="288" height="18" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk97607t" value="mapper" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="60" y="466" width="96" height="26" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk97607b" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="60" y="492" width="320" height="172" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk97607c0" value="NavRecordMapper" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.3;fontSize=12;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="76" y="506" width="288" height="34" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk97607n1" value="countOngoing / finishIfOngoing / abortIfOngoing" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="76" y="556" width="288" height="18" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk97607c2" value="PoiMapper　·　uc-2 校验起点终点" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.3;fontSize=12;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="76" y="566" width="288" height="34" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk97607c3" value="BeaconMapper　·　uc-1 按 MAC 取启用信标" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.3;fontSize=12;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="76" y="608" width="288" height="34" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk66886t" value="entity" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="60" y="690" width="96" height="26" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk66886b" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="60" y="716" width="320" height="88" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk66886c0" value="NavRecord　Poi　Beacon" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.3;fontSize=12;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="76" y="730" width="288" height="34" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk66886n1" value="对应 t_nav_record / t_poi / t_beacon" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="76" y="780" width="288" height="18" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk99535t" value="dto / vo" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="470" y="126" width="114" height="26" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk99535b" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="470" y="152" width="320" height="130" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk99535c0" value="NavDTO.StartReq / FinishReq / AbortReq" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.3;fontSize=12;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="486" y="166" width="288" height="34" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk99535c1" value="NavDTO.BeaconReportReq（uc-1 上报）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.3;fontSize=12;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="486" y="208" width="288" height="34" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk99535n2" value="NavStartVO　LocationVO　入参校验与出参装配" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="486" y="258" width="288" height="18" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk80175t" value="security" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="470" y="372" width="114" height="26" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk80175b" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="470" y="398" width="320" height="88" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk80175c0" value="AuthInterceptor / JwtUtil / UserContext" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.3;fontSize=12;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="486" y="412" width="288" height="34" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk80175n1" value="未登录 401；操作他人记录 403" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="486" y="462" width="288" height="18" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk78625t" value="common" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;fontSize=15;fontStyle=1;verticalAlign=middle;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="470" y="576" width="96" height="26" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk78625b" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.8;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="470" y="602" width="320" height="88" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk78625c0" value="Result&amp;lt;T&amp;gt;　BusinessException" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.3;fontSize=12;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="486" y="616" width="288" height="34" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="pk78625n1" value="被 controller、service、security 共用" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="486" y="666" width="288" height="18" as="geometry"/>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="e0" value="«import»" style="endArrow=open;html=1;dashed=1;dashPattern=6 5;strokeWidth=1.6;endFill=0;strokeColor=#000000;labelBackgroundColor=#FFFFFF;fontSize=11;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.469;entryY=0.0;entryDx=0;entryDy=-26;" edge="1" parent="1" source="client" target="pk13364b">
+          
+          
+          <mxGeometry relative="1" as="geometry">
+            
+          </mxGeometry>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="e1" value="«import»" style="endArrow=open;html=1;dashed=1;dashPattern=6 5;strokeWidth=1.6;endFill=0;strokeColor=#000000;labelBackgroundColor=#FFFFFF;fontSize=11;exitX=0.469;exitY=1.0;exitDx=0;exitDy=0;entryX=0.469;entryY=0.0;entryDx=0;entryDy=-26;" edge="1" parent="1" source="pk13364b" target="pk29197b">
+          
+          
+          <mxGeometry relative="1" as="geometry">
+            
+          </mxGeometry>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="e2" value="«import»" style="endArrow=open;html=1;dashed=1;dashPattern=6 5;strokeWidth=1.6;endFill=0;strokeColor=#000000;labelBackgroundColor=#FFFFFF;fontSize=11;exitX=0.375;exitY=1.0;exitDx=0;exitDy=0;entryX=0.375;entryY=0.0;entryDx=0;entryDy=-26;" edge="1" parent="1" source="pk29197b" target="pk97607b">
+          
+          
+          <mxGeometry relative="1" as="geometry">
+            
+          </mxGeometry>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="e3" value="«import»" style="endArrow=open;html=1;dashed=1;dashPattern=6 5;strokeWidth=1.6;endFill=0;strokeColor=#000000;labelBackgroundColor=#FFFFFF;fontSize=11;exitX=0.375;exitY=1.0;exitDx=0;exitDy=0;entryX=0.375;entryY=0.0;entryDx=0;entryDy=-26;" edge="1" parent="1" source="pk97607b" target="pk66886b">
+          
+          
+          <mxGeometry relative="1" as="geometry">
+            
+          </mxGeometry>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="e4" value="«import»" style="endArrow=open;html=1;dashed=1;dashPattern=6 5;strokeWidth=1.6;endFill=0;strokeColor=#000000;labelBackgroundColor=#FFFFFF;fontSize=11;exitX=1.0;exitY=0.226;exitDx=0;exitDy=0;entryX=0.0;entryY=0.185;entryDx=0;entryDy=0;" edge="1" parent="1" source="pk13364b" target="pk99535b">
+          
+          
+          <mxGeometry relative="1" as="geometry">
+            
+          </mxGeometry>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="e5" value="«import»" style="endArrow=open;html=1;dashed=1;dashPattern=6 5;strokeWidth=1.6;endFill=0;strokeColor=#000000;labelBackgroundColor=#FFFFFF;fontSize=11;exitX=1.0;exitY=0.423;exitDx=0;exitDy=0;entryX=0.0;entryY=0.662;entryDx=0;entryDy=0;" edge="1" parent="1" source="pk29197b" target="pk99535b">
+          
+          
+          <mxGeometry relative="1" as="geometry">
+            
+            
+            <Array as="points">
+              <mxPoint x="425" y="365"/>
+              <mxPoint x="425" y="238"/>
+            </Array>
+            
+          
+          </mxGeometry>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="e6" value="«import»" style="endArrow=open;html=1;dashed=1;dashPattern=6 5;strokeWidth=1.6;endFill=0;strokeColor=#000000;labelBackgroundColor=#FFFFFF;fontSize=11;exitX=1.0;exitY=0.785;exitDx=0;exitDy=0;entryX=0.0;entryY=0.511;entryDx=0;entryDy=0;" edge="1" parent="1" source="pk29197b" target="pk80175b">
+          
+          
+          <mxGeometry relative="1" as="geometry">
+            
+            
+            <Array as="points">
+              <mxPoint x="445" y="412"/>
+              <mxPoint x="445" y="443"/>
+            </Array>
+            
+          
+          </mxGeometry>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="e7" value="«import»" style="endArrow=open;html=1;dashed=1;dashPattern=6 5;strokeWidth=1.6;endFill=0;strokeColor=#000000;labelBackgroundColor=#FFFFFF;fontSize=11;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=-26;" edge="1" parent="1" source="pk80175b" target="pk78625b">
+          
+          
+          <mxGeometry relative="1" as="geometry">
+            
+          </mxGeometry>
+          
+        
+        </mxCell>
+        
+        
+        <mxCell id="lg" value="«import» 依赖（指向被依赖的包，全部正交）；包内小矩形为本次用例涉及的类，config 等装配包从略" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          
+          
+          <mxGeometry x="40" y="844" width="790" height="20" as="geometry"/>
+          
+        
+        </mxCell>
+        
+      
+      </root>
+      
+    
+    </mxGraphModel>
+    
+  
+  </diagram>
+  
+
+</mxfile>
