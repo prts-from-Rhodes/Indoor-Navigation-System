@@ -61,7 +61,12 @@ public class AuthService {
         user.setRealName(req.getRealName());
         user.setRoleType(req.getRole());
         user.setCreatedAt(LocalDateTime.now());
-        userMapper.insert(user);
+        try {
+            userMapper.insert(user);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            // 并发注册同名用户：上面的 count 校验拦不住，由 uk_user_username 兜底
+            throw BusinessException.conflict("用户名已存在：" + req.getUsername());
+        }
 
         return buildLoginVO(user);
     }
