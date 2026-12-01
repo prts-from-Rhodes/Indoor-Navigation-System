@@ -172,5 +172,5 @@ client/CampusNav/.plastic/
 server/target/
 *.class
 
-# Office 打开文档时生成的临时锁文件，形如 ~$xxx.docx
+# Office 打开文件时生成的临时锁文件（如 assets/~$beacon-ledger.xlsx、~$xxx.docx）
 ~$*
