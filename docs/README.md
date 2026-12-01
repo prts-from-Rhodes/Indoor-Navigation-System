@@ -25,6 +25,8 @@
 | --- | --- |
 | `diagrams/包图-uc1-uc2.drawio` | 服务端分层包图（仅 uc-1 实时定位 / uc-2 发起导航链路），draw.io 可直接编辑 |
 | `diagrams/包图-uc1-uc2.png` | 上面 draw.io 的导出预览图 |
+| `diagrams/设计类图-uc1-uc2.drawio` | 设计类图（三段式 + 可见性 + 关联/依赖），10 个类，同上两条链路 |
+| `diagrams/设计类图-uc1-uc2.png` | 上面 draw.io 的导出预览图 |
 
 ## 字段口径提醒
 
