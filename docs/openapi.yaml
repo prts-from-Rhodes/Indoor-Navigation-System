@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: 校园室内外一体化导航系统 API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     基于 Unity3D 的校园导航系统服务端接口。
 
@@ -10,6 +10,9 @@ info:
     - 统一响应体：`{ "code": 0, "msg": "ok", "data": ... }`
     - 坐标单位米，局部直角坐标系（X 东 / Z 北 / Y 上）
     - 时间格式 `yyyy-MM-dd HH:mm:ss`，时区 `Asia/Shanghai`
+    - 数据库字段按《需求分析与系统设计》3.2.1～3.2.3 命名（`poi_name`/`x_pos`/`audit_status` 等），
+      对外 JSON 仍用精简字段名（`name`/`x`/`auditStatus` 由实体映射），前端按本规范取值即可
+    - `DELETE /poi/{id}` 语义为**停用**（`audit_status=0`），不是物理删除
   contact:
     name: 彭程（后端）
 servers:
@@ -22,7 +25,9 @@ tags:
   - name: Nav
     description: 导航生命周期
   - name: Poi
-    description: POI 查询与维护
+    description: POI 查询与维护（停用代替删除）
+  - name: Floor
+    description: 楼层与 3D 模型资源
   - name: Schedule
     description: 课表与教室状态
   - name: System
@@ -386,6 +391,12 @@ paths:
           description: 'classroom / office / toilet / stairs / exit / canteen'
           schema:
             type: string
+        - name: includeDisabled
+          in: query
+          description: 是否返回已停用 POI，默认 false；仅管理员传了才生效，普通用户一律只返回生效数据
+          schema:
+            type: boolean
+            default: false
       responses:
         '200':
           description: POI 列表
@@ -448,8 +459,14 @@ paths:
   /poi/{id}:
     delete:
       tags: [Poi]
-      summary: 删除 POI（管理员）
-      description: 被导航记录引用时返回 409（数据库外键 RESTRICT）。
+      summary: 停用 POI（管理员，非物理删除）
+      description: |-
+        《需求分析与系统设计》B4 要求「不提供删除操作，以停用代替物理删除」，
+        因此本接口只把 `audit_status` 置为 0：
+        - 停用后 `GET /poi/list` 默认不再返回；
+        - 管理员传 `includeDisabled=true` 仍可查到；
+        - 历史导航记录与课表的引用不受影响；
+        - 恢复时调 `POST /poi/maintain` 并带 `"enabled": true`。
       parameters:
         - name: id
           in: path
@@ -459,11 +476,15 @@ paths:
             format: int64
       responses:
         '200':
-          description: 删除成功
+          description: 已停用
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Result'
+              example:
+                code: 0
+                msg: 已停用
+                data: null
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -472,6 +493,34 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+
+  /floor/list:
+    get:
+      tags: [Floor]
+      summary: 楼层与 3D 模型资源
+      description: 客户端按 `mapFile` 加载对应楼层场景；`mapWidth`/`mapHeight` 用于坐标换算与边界裁剪。
+      parameters:
+        - name: building
+          in: query
+          description: 楼栋名，如「双理楼」；不传返回全部
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 楼层列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/FloorVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /schedule/list:
     get:
@@ -870,7 +919,7 @@ components:
 
     PoiReq:
       type: object
-      required: [name, category, floorId, x, y, z]
+      required: [name, category, floorId, x]
       properties:
         id:
           type: integer
@@ -880,6 +929,7 @@ components:
         name:
           type: string
           maxLength: 100
+          description: 同楼层内不可与生效中的 POI 重名
         category:
           type: string
           maxLength: 30
@@ -888,14 +938,23 @@ components:
           format: int64
         x:
           type: number
+          description: 东向坐标（米），入库 x_pos
         y:
           type: number
+          nullable: true
+          description: 高度（米），入库 z_pos；不传按 0 处理
         z:
           type: number
+          nullable: true
+          description: 北向坐标（米），入库 y_pos；不传按 0 处理
         description:
           type: string
           maxLength: 255
           nullable: true
+        enabled:
+          type: boolean
+          nullable: true
+          description: 置 true 可将已停用 POI 重新启用；不传保持原状态
 
     PoiVO:
       type: object
@@ -916,13 +975,51 @@ components:
           type: integer
         x:
           type: number
+          description: 东向坐标（来自 x_pos）
         y:
           type: number
+          description: 高度（来自 z_pos）
         z:
           type: number
+          description: 北向坐标（来自 y_pos）
         description:
           type: string
           nullable: true
+        uploaderId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 最后录入／维护该 POI 的管理员 id
+        auditStatus:
+          type: integer
+          description: 3 生效（客户端可见）/ 0 停用（仅管理端可见）
+          enum: [0, 3]
+
+    FloorVO:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        buildingName:
+          type: string
+          description: 楼栋名称，如「双理楼」
+        floorNum:
+          type: integer
+          description: 楼层号，可为负（地下层）
+        floorName:
+          type: string
+          description: 楼层显示名，如「四楼」
+        mapFile:
+          type: string
+          nullable: true
+          description: 该楼层 3D 模型／遥感图资源路径（Addressables 地址）
+        mapWidth:
+          type: number
+          description: 地图宽度（米）
+        mapHeight:
+          type: number
+          description: 地图高度（米）
 
     ScheduleVO:
       type: object

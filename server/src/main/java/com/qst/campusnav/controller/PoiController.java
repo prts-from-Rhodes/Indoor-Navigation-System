@@ -27,11 +27,15 @@ public class PoiController {
 
     private final PoiService poiService;
 
-    /** 返回已录入生效的 POI，可按楼层 / 分类过滤 */
+    /**
+     * 查询 POI。默认只返回「已生效」数据。
+     * 管理端可传 includeDisabled=true 查看含停用项的全量数据（非管理员传了也无效）。
+     */
     @GetMapping("/list")
     public Result<List<ApiVO.PoiVO>> list(@RequestParam(required = false) Long floorId,
-                                          @RequestParam(required = false) String category) {
-        return Result.ok(poiService.list(floorId, category));
+                                          @RequestParam(required = false) String category,
+                                          @RequestParam(required = false) Boolean includeDisabled) {
+        return Result.ok(poiService.list(floorId, category, includeDisabled));
     }
 
     /** 管理员录入或维护 POI（id 为空新增，非空修改） */
@@ -40,10 +44,14 @@ public class PoiController {
         return Result.ok("保存成功", poiService.maintain(dto));
     }
 
-    /** 管理员删除 POI */
+    /**
+     * 管理员停用 POI。
+     * <p>设计文档 B4 要求「不提供删除操作，以停用代替物理删除」，因此这里只把
+     * audit_status 置为 0，数据仍保留，历史导航记录不受影响。</p>
+     */
     @DeleteMapping("/{id}")
-    public Result<Void> delete(@PathVariable Long id) {
-        poiService.delete(id);
-        return Result.ok("删除成功", null);
+    public Result<Void> disable(@PathVariable Long id) {
+        poiService.disable(id);
+        return Result.ok("已停用", null);
     }
 }

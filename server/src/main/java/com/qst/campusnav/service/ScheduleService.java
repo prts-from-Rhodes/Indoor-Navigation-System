@@ -78,7 +78,8 @@ public class ScheduleService {
             // 只把分类为 classroom 的 POI 视为教室
             classrooms = poiMapper.selectList(new LambdaQueryWrapper<Poi>()
                     .eq(Poi::getFloorId, floorId)
-                    .eq(Poi::getCategory, "classroom")
+                    .eq(Poi::getPoiType, "classroom")
+                    .eq(Poi::getAuditStatus, Poi.AUDIT_EFFECTIVE)
                     .orderByAsc(Poi::getId));
             if (classrooms.isEmpty()) {
                 throw BusinessException.notFound("该楼层下没有登记教室：" + floorId);
@@ -128,7 +129,7 @@ public class ScheduleService {
         if (!everScheduled) {
             return ApiVO.ClassroomStatusVO.builder()
                     .poiId(poi.getId())
-                    .classroomName(poi.getName())
+                    .classroomName(poi.getPoiName())
                     .status("unknown")
                     .statusText("未知")
                     .minutesToStart(null)
@@ -165,7 +166,7 @@ public class ScheduleService {
         if (ongoing != null) {
             return ApiVO.ClassroomStatusVO.builder()
                     .poiId(poi.getId())
-                    .classroomName(poi.getName())
+                    .classroomName(poi.getPoiName())
                     .status("busy")
                     .statusText("上课中")
                     .courseName(course == null ? null : course.getName())
@@ -177,7 +178,7 @@ public class ScheduleService {
 
         return ApiVO.ClassroomStatusVO.builder()
                 .poiId(poi.getId())
-                .classroomName(poi.getName())
+                .classroomName(poi.getPoiName())
                 .status("idle")
                 .statusText("空闲")
                 .courseName(course == null ? null : course.getName())
@@ -220,9 +221,9 @@ public class ScheduleService {
                     .weekStart(s.getWeekStart())
                     .weekEnd(s.getWeekEnd())
                     .poiId(s.getPoiId())
-                    .classroomName(poi == null ? null : poi.getName())
-                    .building(floor == null ? null : floor.getBuilding())
-                    .floorNo(floor == null ? null : floor.getFloorNo())
+                    .classroomName(poi == null ? null : poi.getPoiName())
+                    .building(floor == null ? null : floor.getBuildingName())
+                    .floorNo(floor == null ? null : floor.getFloorNum())
                     .build());
         }
         return result;

@@ -59,7 +59,7 @@ public class AuthService {
         user.setUsername(req.getUsername());
         user.setPassword(passwordEncoder.encode(req.getPassword()));
         user.setRealName(req.getRealName());
-        user.setRole(req.getRole());
+        user.setRoleType(req.getRole());
         user.setCreatedAt(LocalDateTime.now());
         userMapper.insert(user);
 
@@ -67,7 +67,7 @@ public class AuthService {
     }
 
     private ApiVO.LoginVO buildLoginVO(User user) {
-        String token = jwtUtil.createToken(user.getId(), user.getUsername(), user.getRole());
+        String token = jwtUtil.createToken(user.getId(), user.getUsername(), user.getRoleType());
         return ApiVO.LoginVO.builder()
                 .token(token)
                 .tokenType("Bearer")
@@ -75,7 +75,7 @@ public class AuthService {
                 .userId(user.getId())
                 .username(user.getUsername())
                 .realName(user.getRealName())
-                .role(user.getRole())
+                .role(user.getRoleType())
                 .build();
     }
 }

@@ -29,11 +29,14 @@ public class PoiDTO {
     @NotNull(message = "X 坐标不能为空")
     private BigDecimal x;
 
-    @NotNull(message = "Y 坐标不能为空")
+    /** 高度（场景 Y 轴），不传按 0 处理 */
     private BigDecimal y;
 
-    @NotNull(message = "Z 坐标不能为空")
+    /** 北向坐标（场景 Z 轴），不传按 0 处理 */
     private BigDecimal z;
+
+    /** 仅修改时有效：true 表示把该 POI 重新启用 */
+    private Boolean enabled;
 
     @Size(max = 255, message = "描述过长")
     private String description;

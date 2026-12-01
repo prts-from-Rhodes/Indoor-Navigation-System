@@ -1,8 +1,13 @@
 # 校园室内外一体化导航系统 · 接口文档
 
-> 版本 v1.0 ｜ 维护：彭程（后端）｜ 对应工程 `server/`（Spring Boot 3.4 + MyBatis-Plus + MySQL 8）
+> 版本 v1.1 ｜ 维护：彭程（后端）｜ 对应工程 `server/`（Spring Boot 3.4 + MyBatis-Plus + MySQL 8）
 >
 > 本文档是前后端联调的唯一契约来源。字段变更须同步修改本文档与 `server/` 代码，并在群里通知。
+>
+> v1.1 变更（对齐《需求分析与系统设计 v4》）：`/poi/list` 新增 `includeDisabled`；
+> `DELETE /poi/{id}` 由物理删除改为**停用**（`auditStatus=0`）；POI 新增
+> `uploaderId` / `auditStatus`；新增 `/floor/list` 楼层与模型资源接口；
+> 数据库字段按文档改名，对外 JSON 字段名保持不变。
 
 ---
 
@@ -16,6 +21,14 @@
 | 协议 | HTTP / JSON，`Content-Type: application/json; charset=UTF-8` |
 | 时间格式 | `yyyy-MM-dd HH:mm:ss`（时区 `Asia/Shanghai`） |
 | 坐标单位 | 米，局部直角坐标系（X 东 / Z 北 / Y 上） |
+
+> **关于字段命名**：数据库表的字段按《需求分析与系统设计》3.2.1～3.2.3 落地
+> （`poi_name` / `poi_type` / `x_pos` / `y_pos` / `uploader_id` / `audit_status` /
+> `building_name` / `floor_num` / `map_file` / `mac_address` / `role_type` /
+> `total_distance` / `track_points`）。**对外 JSON 仍保持本文档的精简字段名**
+> （`name` / `category` / `x` / `y` / `z` / `mileage` / `track` / `role`），
+> 由实体上的 `@TableField` 做映射。前端按本文档取值即可，不要照抄建表字段名。
+
 
 ### 1.2 认证方式
 
@@ -76,6 +89,12 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
 | 3 | 已取消 | 由 `/nav/abort` 迁移，不写轨迹与里程 |
 
 **信标 `status`**：`0` 停用 ｜ `1` 启用
+
+**POI `auditStatus`**：`3` 生效（客户端可见）｜ `0` 停用（仅管理端可见）
+
+> 系统不设众包提交与审核流程，管理员录入即生效（`auditStatus=3`）。
+> 客户端**只能**看到 `auditStatus=3` 的 POI，停用项一律不下发。
+
 
 ---
 
@@ -382,6 +401,7 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
 |---|---|---|---|
 | `floorId` | long | 否 | 按楼层过滤，不传返回全部 |
 | `category` | string | 否 | 按分类过滤：`classroom` / `office` / `toilet` / `stairs` / `exit` / `canteen` |
+| `includeDisabled` | boolean | 否 | 是否返回已停用 POI，默认 `false`。**仅管理员传了才生效**，普通用户传了也只返回生效数据 |
 
 **响应**
 
@@ -400,11 +420,24 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
       "x": 331.500,
       "y": 18.910,
       "z": 20.430,
-      "description": "五楼东侧"
+      "description": "五楼东侧",
+      "uploaderId": 1,
+      "auditStatus": 3
     }
   ]
 }
 ```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `x` | decimal | 东向坐标（对应 `x_pos`） |
+| `y` | decimal | 高度（对应 `z_pos`） |
+| `z` | decimal | 北向坐标（对应 `y_pos`） |
+| `uploaderId` | long | 最后录入／维护该 POI 的管理员 id |
+| `auditStatus` | int | `3` 生效 / `0` 停用，见 1.6 |
+
+> 坐标口径容易搞混：接口的 `y` 是**高度**，接口的 `z` 是**北向**；
+> 而数据库里 `y_pos` 存北向、`z_pos` 存高度。客户端只认接口字段，不要交叉使用。
 
 ### 4.2 录入 / 维护 POI（管理员）
 
@@ -415,11 +448,14 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `id` | long | 否 | 为空 = 新增；非空 = 修改 |
-| `name` | string | 是 | ≤100 字符，同楼层内不可重名 |
+| `name` | string | 是 | ≤100 字符，同楼层内不可与**生效中**的 POI 重名 |
 | `category` | string | 是 | ≤30 字符 |
 | `floorId` | long | 是 | 所属楼层 |
-| `x` / `y` / `z` | decimal | 是 | 坐标（米） |
+| `x` | decimal | 是 | 东向坐标（米） |
+| `y` | decimal | 否 | 高度（米），不传按 `0` 处理 |
+| `z` | decimal | 否 | 北向坐标（米），不传按 `0` 处理 |
 | `description` | string | 否 | ≤255 字符 |
+| `enabled` | boolean | 否 | 置 `true` 可把已停用的 POI **重新启用**；不传则保持原状态 |
 
 ```json
 {
@@ -437,13 +473,57 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
 
 **错误**：`403` 非管理员；`404` 楼层不存在；`409` 同楼层重名
 
-### 4.3 删除 POI（管理员）
+### 4.3 停用 POI（管理员）
 
 `DELETE /poi/{id}` ｜ 需登录 **且 role = 1**
 
-**响应**：`{ "code": 0, "msg": "删除成功", "data": null }`
+> 语义是**停用**，不是物理删除。《需求分析与系统设计》B4 明确「不提供删除操作，
+> 以停用代替」，避免历史导航记录失去 POI 引用。数据仍在表中，`auditStatus` 置 `0`。
 
-**错误**：`409` 该 POI 已被导航记录引用（外键 RESTRICT）；`404` 不存在
+**响应**：`{ "code": 0, "msg": "已停用", "data": null }`
+
+停用后：
+- `GET /poi/list` 默认不再返回它；
+- 管理员传 `includeDisabled=true` 仍可查到；
+- 历史导航记录、课表对它的引用不受影响；
+- 需要恢复时调 `POST /poi/maintain` 带上 `"enabled": true`。
+
+**错误**：`403` 非管理员；`404` POI 不存在；`409` 该 POI 已处于停用状态
+
+### 4.4 楼层与模型资源（客户端加载 3D 场景用）
+
+`GET /floor/list?building=双理楼` ｜ 需登录
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `building` | string | 否 | 按楼栋名过滤，不传返回全部楼层 |
+
+**响应**
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": [
+    {
+      "id": 1,
+      "buildingName": "双理楼",
+      "floorNum": 4,
+      "floorName": "四楼",
+      "mapFile": "Addressables/Indoor/shuangli_4F",
+      "mapWidth": 120.000,
+      "mapHeight": 60.000
+    }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `mapFile` | 该楼层 3D 模型／遥感图的 Addressables 地址，客户端按它加载场景 |
+| `mapWidth` / `mapHeight` | 地图尺寸（米），用于把后端解算坐标换算成场景坐标 |
+
+> 客户端拿到坐标后的摆放公式：`localX = x`、`localZ = z`、`localY = y`（层内平面定位时 `y` 为信标平均高度）。`mapWidth/mapHeight` 只用于边界裁剪与缩放校验。
 
 ---
 
@@ -549,14 +629,15 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
 ```
 1. GET  /health                     确认服务已启动
 2. POST /auth/login                 拿 token
-3. GET  /poi/list                   确认 POI 数据已初始化
-4. POST /nav/start                  发起导航，拿 navId
-5. POST /nav/beacon                 模拟上报 3 个信标信号 → 拿坐标
-6. GET  /nav/location?navId=x       轮询位置
-7. POST /nav/finish 或 /nav/abort   结束导航
-8. GET  /nav/history                查看历史记录
-9. GET  /schedule/list              查课表
-10. GET /schedule/classroom-status  查教室状态
+3. GET  /floor/list                 拿楼层与 mapFile，加载场景
+4. GET  /poi/list                   确认 POI 数据已初始化
+5. POST /nav/start                  发起导航，拿 navId
+6. POST /nav/beacon                 模拟上报 3 个信标信号 → 拿坐标
+7. GET  /nav/location?navId=x       轮询位置
+8. POST /nav/finish 或 /nav/abort   结束导航
+9. GET  /nav/history                查看历史记录
+10. GET /schedule/list              查课表
+11. GET /schedule/classroom-status  查教室状态
 ```
 
 ### 6.4 curl 快速验证
@@ -567,16 +648,22 @@ TOKEN=$(curl -s -X POST http://localhost:8080/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"student","password":"123456"}' | jq -r '.data.token')
 
-# 2. 查 POI
+# 2. 查楼层（客户端加载模型用）
+curl -s http://localhost:8080/floor/list -H "Authorization: Bearer $TOKEN"
+
+# 3. 查 POI
 curl -s http://localhost:8080/poi/list -H "Authorization: Bearer $TOKEN"
 
-# 3. 发起导航
+# 4. 发起导航
 curl -s -X POST http://localhost:8080/nav/start \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"endPoiId":6,"startPoiId":1}'
 
-# 4. 上报信标
+# 5. 上报信标
 curl -s -X POST http://localhost:8080/nav/beacon \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"navId":1,"signals":[{"mac":"48:87:2D:9E:6B:34","rssi":-68},{"mac":"48:87:2D:9E:6B:35","rssi":-72},{"mac":"48:87:2D:9E:4A:80","rssi":-75}]}'
+
+# 6. 停用 POI（管理员）
+curl -s -X DELETE http://localhost:8080/poi/11 -H "Authorization: Bearer $ADMIN_TOKEN"
 ```

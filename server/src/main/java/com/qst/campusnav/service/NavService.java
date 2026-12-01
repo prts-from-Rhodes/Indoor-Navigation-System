@@ -65,12 +65,19 @@ public class NavService {
         if (endPoi == null) {
             throw BusinessException.notFound("终点 POI 不存在：" + req.getEndPoiId());
         }
+        // UC-2 A1：目的地不存在或未生效都拒绝作为导航目标
+        if (!Integer.valueOf(Poi.AUDIT_EFFECTIVE).equals(endPoi.getAuditStatus())) {
+            throw BusinessException.badRequest("终点 POI 已停用，不能作为导航目标：" + endPoi.getPoiName());
+        }
 
         Poi startPoi = null;
         if (req.getStartPoiId() != null) {
             startPoi = poiMapper.selectById(req.getStartPoiId());
             if (startPoi == null) {
                 throw BusinessException.notFound("起点 POI 不存在：" + req.getStartPoiId());
+            }
+            if (!Integer.valueOf(Poi.AUDIT_EFFECTIVE).equals(startPoi.getAuditStatus())) {
+                throw BusinessException.badRequest("起点 POI 已停用：" + startPoi.getPoiName());
             }
         }
 
@@ -86,8 +93,8 @@ public class NavService {
         record.setUserId(userId);
         record.setStartPoiId(req.getStartPoiId());
         record.setEndPoiId(req.getEndPoiId());
-        record.setStartX(req.getStartX() != null ? req.getStartX() : (startPoi != null ? startPoi.getX() : null));
-        record.setStartZ(req.getStartZ() != null ? req.getStartZ() : (startPoi != null ? startPoi.getZ() : null));
+        record.setStartX(req.getStartX() != null ? req.getStartX() : (startPoi != null ? startPoi.getXPos() : null));
+        record.setStartZ(req.getStartZ() != null ? req.getStartZ() : (startPoi != null ? startPoi.getYPos() : null));
         record.setStartTime(LocalDateTime.now());
         record.setStatus(STATUS_ONGOING);
         navRecordMapper.insert(record);
@@ -96,13 +103,13 @@ public class NavService {
                 .navId(record.getId())
                 .status(record.getStatus())
                 .startPoiId(record.getStartPoiId())
-                .startPoiName(startPoi == null ? null : startPoi.getName())
+                .startPoiName(startPoi == null ? null : startPoi.getPoiName())
                 .endPoiId(endPoi.getId())
-                .endPoiName(endPoi.getName())
+                .endPoiName(endPoi.getPoiName())
                 .endFloorId(endPoi.getFloorId())
-                .endPoiX(endPoi.getX())
-                .endPoiY(endPoi.getY())
-                .endPoiZ(endPoi.getZ())
+                .endPoiX(endPoi.getXPos())
+                .endPoiY(endPoi.getZPos())
+                .endPoiZ(endPoi.getYPos())
                 .startTime(record.getStartTime())
                 .build();
     }
@@ -143,8 +150,8 @@ public class NavService {
 
         record.setStatus(STATUS_FINISHED);
         record.setEndTime(LocalDateTime.now());
-        record.setMileage(mileage);
-        record.setTrack(req.getTrack());
+        record.setTotalDistance(mileage);
+        record.setTrackPoints(req.getTrack());
         navRecordMapper.updateById(record);
 
         lastLocationCache.remove(record.getId());
@@ -161,8 +168,8 @@ public class NavService {
         NavRecord record = requireOwnedOngoing(req.getNavId());
         record.setStatus(STATUS_ABORTED);
         record.setEndTime(LocalDateTime.now());
-        record.setMileage(null);
-        record.setTrack(null);
+        record.setTotalDistance(null);
+        record.setTrackPoints(null);
         navRecordMapper.updateById(record);
 
         lastLocationCache.remove(record.getId());
@@ -234,9 +241,9 @@ public class NavService {
         String startName = poiName(record.getStartPoiId());
         String endName = poiName(record.getEndPoiId());
         int points = 0;
-        if (StringUtils.hasText(record.getTrack())) {
+        if (StringUtils.hasText(record.getTrackPoints())) {
             try {
-                JsonNode node = objectMapper.readTree(record.getTrack());
+                JsonNode node = objectMapper.readTree(record.getTrackPoints());
                 if (node.isArray()) {
                     points = node.size();
                 }
@@ -254,10 +261,10 @@ public class NavService {
                 .startTime(record.getStartTime())
                 .endTime(record.getEndTime())
                 .status(record.getStatus())
-                .mileage(record.getMileage())
+                .mileage(record.getTotalDistance())
                 .trackPoints(points)
                 .withTrack(withTrack)
-                .track(withTrack ? record.getTrack() : null)
+                .track(withTrack ? record.getTrackPoints() : null)
                 .build();
     }
 
@@ -266,7 +273,7 @@ public class NavService {
             return null;
         }
         Poi poi = poiMapper.selectById(poiId);
-        return poi == null ? null : poi.getName();
+        return poi == null ? null : poi.getPoiName();
     }
 
     /**

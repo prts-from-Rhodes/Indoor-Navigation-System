@@ -16,25 +16,51 @@ t_floor → t_poi / t_beacon → t_user → t_nav_record → t_course → t_sche
 
 | 表名 | 说明 | 关键约束 |
 |---|---|---|
-| `t_floor` | 楼层 | 组合唯一 `(building, floor_no)` |
-| `t_poi` | POI 兴趣点 | → `t_floor`，`ON DELETE RESTRICT` |
-| `t_beacon` | 蓝牙信标 | `code`、`mac` 各唯一；→ `t_floor` RESTRICT；`CHECK status IN (0,1)` |
-| `t_user` | 用户 | `username` 唯一；`CHECK role IN (1,2,3)` |
+| `t_floor` | 楼层 | 组合唯一 `(building_name, floor_num)` |
+| `t_poi` | POI 兴趣点 | → `t_floor` RESTRICT；→ `t_user(uploader_id)` SET NULL；`CHECK audit_status IN (0,3)` |
+| `t_beacon` | 蓝牙信标 | `code`、`mac_address` 各唯一；→ `t_floor` RESTRICT；`CHECK status IN (0,1)` |
+| `t_user` | 用户 | `username` 唯一；`CHECK role_type IN (1,2,3)` |
 | `t_nav_record` | 导航记录 | → `t_user` RESTRICT；→ `t_poi` SET NULL；`CHECK status IN (1,2,3)`；索引 `(user_id, status)` |
 | `t_course` | 课程 | `code` 唯一；→ `t_user(teacher_id)` SET NULL |
 | `t_schedule` | 课表（用户 × 课程 × 教室） | → `t_user` / `t_course` / `t_poi` 均 RESTRICT；`CHECK week_day BETWEEN 1 AND 7`、`CHECK end_time > start_time`；索引 `(user_id, week_day)`、`(poi_id, week_day, start_time)` |
 
+### 字段命名口径
+
+字段名对齐《需求分析与系统设计》3.2.1～3.2.3。**后端实体用 `@TableField` 做映射，
+对外 API 仍用精简字段名**（`name` / `category` / `x` / `y` / `z` / `mileage` / `track` / `role`），
+所以改表名不会影响前端。
+
+| 文档字段 | 旧字段（已废弃） | 说明 |
+|---|---|---|
+| `t_user.role_type` | `role` | 1 管理员 / 2 学生 / 3 老师 |
+| `t_floor.building_name` | `building` | 楼栋名 |
+| `t_floor.floor_num` | `floor_no` | 楼层号 |
+| `t_floor.map_file` | 无 | 3D 模型／遥感图 Addressables 地址 |
+| `t_poi.poi_name` | `name` | POI 名称 |
+| `t_poi.poi_type` | `category` | POI 类型 |
+| `t_poi.x_pos` / `y_pos` | `x` / `z` | 东向 / 北向平面坐标 |
+| `t_poi.z_pos` | `y` | 高度（层内平面定位为 0） |
+| `t_poi.uploader_id` | 无 | 录入／维护的管理员 |
+| `t_poi.audit_status` | 无 | 3 生效 / 0 停用 |
+| `t_beacon.mac_address` | `mac` | 信标 MAC |
+| `t_beacon.x_pos` / `y_pos` / `z_pos` | `x` / `z` / `y` | 同上，平面对应 |
+| `t_nav_record.total_distance` | `mileage` | 总里程（米） |
+| `t_nav_record.track_points` | `track` | 轨迹点 JSON |
+
+> 坐标落库口径统一为：`x_pos` 东、`y_pos` 北、`z_pos` 高。接口里的 `y` 是高度、
+> `z` 是北向，与库字段名**不是**一一对应，改代码时按实体 getter 走，别按字母猜。
+
 ### 各表字段概要
 
-**`t_floor`**：`id`、`building`、`floor_no`、`floor_name`、`map_width`、`map_height`、`created_at`
+**`t_floor`**：`id`、`building_name`、`floor_num`、`floor_name`、`map_file`、`map_width`、`map_height`、`created_at`
 
-**`t_poi`**：`id`、`name`、`category`、`floor_id`、`x`、`y`、`z`、`description`
+**`t_poi`**：`id`、`poi_name`、`poi_type`、`floor_id`、`x_pos`、`y_pos`、`z_pos`、`uploader_id`、`audit_status`、`description`、`created_at`
 
-**`t_beacon`**：`id`、`code`、`mac`、`floor_id`、`x`、`y`、`z`、`status`、`install_date`
+**`t_beacon`**：`id`、`code`、`mac_address`、`floor_id`、`x_pos`、`y_pos`、`z_pos`、`status`、`install_date`
 
-**`t_user`**：`id`、`username`、`password`(BCrypt)、`real_name`、`role`、`created_at`
+**`t_user`**：`id`、`username`、`password`(BCrypt)、`real_name`、`role_type`、`created_at`
 
-**`t_nav_record`**：`id`、`user_id`、`start_poi_id`、`end_poi_id`、`start_x`、`start_z`、`start_time`、`end_time`、`status`、`mileage`、`track`
+**`t_nav_record`**：`id`、`user_id`、`start_poi_id`、`end_poi_id`、`start_x`、`start_z`、`start_time`、`end_time`、`status`、`total_distance`、`track_points`
 
 **`t_course`**：`id`、`code`、`name`、`teacher_id`、`credit`、`created_at`
 

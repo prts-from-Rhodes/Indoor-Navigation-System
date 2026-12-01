@@ -119,3 +119,9 @@ Unity 会自动生成大量缓存文件，它们**只对你这台机器有意义
 | `docs/基于U3d的校园导航选题报告终版.docx` | 选题报告 |
 | `docs/API.md` | 接口契约（唯一来源） |
 | `docs/openapi.yaml` | OpenAPI 3.0 规格 |
+| `docs/需求符合性核对.md` | 后端对设计文档 v4 的逐条核对结果 |
+
+> 数据库字段按设计文档 3.2.1～3.2.3 命名（`poi_name`、`x_pos`、`audit_status`、`map_file` 等），
+> 但**对外接口仍用精简字段名**（`name`、`x`、`auditStatus` 由实体 `@TableField` 映射），
+> 前端按 `docs/API.md` 取值即可，不要照抄建表字段名。
+

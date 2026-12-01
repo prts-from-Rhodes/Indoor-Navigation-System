@@ -43,6 +43,9 @@ public class DataInitializer implements CommandLineRunner {
     private final ScheduleMapper scheduleMapper;
     private final PasswordEncoder passwordEncoder;
 
+    /** 当前初始化的管理员 id，用作 POI 的 uploader_id */
+    private Long adminId;
+
     @Override
     @Transactional
     public void run(String... args) {
@@ -58,6 +61,7 @@ public class DataInitializer implements CommandLineRunner {
         User admin = user("admin", "系统管理员", UserContext.ROLE_ADMIN);
         User teacher = user("teacher", "张老师", UserContext.ROLE_TEACHER);
         User student = user("student", "李同学", UserContext.ROLE_STUDENT);
+        this.adminId = admin.getId();
 
         // 2. 楼层：双理楼 4 层、5 层
         Floor f4 = floor("双理楼", 4, "四楼", 60, 30);
@@ -107,22 +111,24 @@ public class DataInitializer implements CommandLineRunner {
         log.info("演示账号：admin / teacher / student，密码均为 123456");
     }
 
-    private User user(String username, String realName, int role) {
+    private User user(String username, String realName, int roleType) {
         User u = new User();
         u.setUsername(username);
         u.setPassword(passwordEncoder.encode("123456"));
         u.setRealName(realName);
-        u.setRole(role);
+        u.setRoleType(roleType);
         u.setCreatedAt(LocalDateTime.now());
         userMapper.insert(u);
         return u;
     }
 
-    private Floor floor(String building, int floorNo, String floorName, int w, int h) {
+    private Floor floor(String buildingName, int floorNum, String floorName, int w, int h) {
         Floor f = new Floor();
-        f.setBuilding(building);
-        f.setFloorNo(floorNo);
+        f.setBuildingName(buildingName);
+        f.setFloorNum(floorNum);
         f.setFloorName(floorName);
+        // Addressables 地址：客户端按这个 key 异步加载楼层精细模型
+        f.setMapFile("Addressables/Indoor/" + pinyinKey(buildingName) + "_" + floorNum + "F");
         f.setMapWidth(BigDecimal.valueOf(w));
         f.setMapHeight(BigDecimal.valueOf(h));
         f.setCreatedAt(LocalDateTime.now());
@@ -130,30 +136,46 @@ public class DataInitializer implements CommandLineRunner {
         return f;
     }
 
-    private Poi poi(String name, String category, Long floorId, double x, double y, double z, String desc) {
+    /**
+     * @param xEast  东向坐标 X
+     * @param yHeight 高度（台账里的 Y 轴，向上）
+     * @param zNorth 北向坐标（台账里的 Z 轴）
+     *               <p>入库时转成 x_pos=东、y_pos=北、z_pos=高，与设计文档的层内平面口径一致。</p>
+     */
+    private Poi poi(String poiName, String poiType, Long floorId,
+                    double xEast, double yHeight, double zNorth, String desc) {
         Poi p = new Poi();
-        p.setName(name);
-        p.setCategory(category);
+        p.setPoiName(poiName);
+        p.setPoiType(poiType);
         p.setFloorId(floorId);
-        p.setX(BigDecimal.valueOf(x));
-        p.setY(BigDecimal.valueOf(y));
-        p.setZ(BigDecimal.valueOf(z));
+        p.setXPos(BigDecimal.valueOf(xEast));
+        p.setYPos(BigDecimal.valueOf(zNorth));
+        p.setZPos(BigDecimal.valueOf(yHeight));
+        p.setUploaderId(adminId);
+        p.setAuditStatus(Poi.AUDIT_EFFECTIVE);
         p.setDescription(desc);
+        p.setCreatedAt(LocalDateTime.now());
         poiMapper.insert(p);
         return p;
     }
 
-    private void beacon(String code, String mac, Long floorId, double x, double y, double z, LocalDate install) {
+    private void beacon(String code, String macAddress, Long floorId,
+                        double xEast, double yHeight, double zNorth, LocalDate install) {
         Beacon b = new Beacon();
         b.setCode(code);
-        b.setMac(mac);
+        b.setMacAddress(macAddress);
         b.setFloorId(floorId);
-        b.setX(BigDecimal.valueOf(x));
-        b.setY(BigDecimal.valueOf(y));
-        b.setZ(BigDecimal.valueOf(z));
+        b.setXPos(BigDecimal.valueOf(xEast));
+        b.setYPos(BigDecimal.valueOf(zNorth));
+        b.setZPos(BigDecimal.valueOf(yHeight));
         b.setStatus(1);
         b.setInstallDate(install);
         beaconMapper.insert(b);
+    }
+
+    /** 演示用的资源目录名，真实项目里换成 Unity 侧的 Addressables 分组名即可 */
+    private String pinyinKey(String buildingName) {
+        return "shuangli";
     }
 
     private Course course(String code, String name, Long teacherId, BigDecimal credit) {

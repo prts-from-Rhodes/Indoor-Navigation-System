@@ -60,7 +60,7 @@ public class LocateService {
                 .toList();
 
         List<Beacon> beacons = beaconMapper.selectList(new LambdaQueryWrapper<Beacon>()
-                .in(Beacon::getMac, macs)
+                .in(Beacon::getMacAddress, macs)
                 .eq(Beacon::getStatus, 1));
 
         if (beacons.isEmpty()) {
@@ -69,7 +69,7 @@ public class LocateService {
 
         Map<String, Beacon> macToBeacon = new LinkedHashMap<>();
         for (Beacon b : beacons) {
-            macToBeacon.put(b.getMac().trim().toUpperCase(), b);
+            macToBeacon.put(b.getMacAddress().trim().toUpperCase(), b);
         }
 
         // 有效观测：RSSI 够强且能匹配到信标
@@ -115,13 +115,13 @@ public class LocateService {
                     group.size(), xz[0], xz[1]);
         }
 
-        // y 取参与解算信标的平均高度
-        double y = group.stream().mapToDouble(o -> o.beacon.getY().doubleValue()).average().orElse(0);
+        // 高度取参与解算信标的平均高度（表里是 z_pos，对应场景 Y 轴）
+        double height = group.stream().mapToDouble(o -> o.beacon.getZPos().doubleValue()).average().orElse(0);
 
         return ApiVO.LocationVO.builder()
                 .floorId(floorId)
                 .x(scale(xz[0]))
-                .y(scale(y))
+                .y(scale(height))
                 .z(scale(xz[1]))
                 .source("ble")
                 .beaconCount(group.size())
@@ -137,10 +137,10 @@ public class LocateService {
     }
 
     /**
-     * 最小二乘三边定位（仅解 x、z 两个维度）。
+     * 最小二乘三边定位（仅解层内平面两个维度：东向 x_pos、北向 y_pos）。
      * <p>以第一个观测点为参考线性化，构造 A·p = b，再解正规方程 AᵀA·p = Aᵀb。</p>
      *
-     * @return 解算坐标；信标共线导致矩阵奇异时返回 {@code null}，由调用方走退化路径
+     * @return 平面坐标 {东, 北}；信标共线导致矩阵奇异时返回 {@code null}，由调用方走退化路径
      */
     private double[] trilateration(List<Observation> group) {
         Observation ref = group.get(0);
@@ -150,31 +150,34 @@ public class LocateService {
 
         for (int i = 1; i <= m; i++) {
             Observation o = group.get(i);
-            double ax = 2 * (o.beacon.getX().doubleValue() - ref.beacon.getX().doubleValue());
-            double az = 2 * (o.beacon.getZ().doubleValue() - ref.beacon.getZ().doubleValue());
+            double ox = o.beacon.getXPos().doubleValue();
+            double oy = o.beacon.getYPos().doubleValue();
+            double rx = ref.beacon.getXPos().doubleValue();
+            double ry = ref.beacon.getYPos().doubleValue();
+
+            double ax = 2 * (ox - rx);
+            double ay = 2 * (oy - ry);
             double bx = ref.distance * ref.distance - o.distance * o.distance
-                    + o.beacon.getX().doubleValue() * o.beacon.getX().doubleValue()
-                    - ref.beacon.getX().doubleValue() * ref.beacon.getX().doubleValue()
-                    + o.beacon.getZ().doubleValue() * o.beacon.getZ().doubleValue()
-                    - ref.beacon.getZ().doubleValue() * ref.beacon.getZ().doubleValue();
+                    + ox * ox - rx * rx
+                    + oy * oy - ry * ry;
 
             // 累加 AᵀA 与 Aᵀb
             a11 += ax * ax;
-            a12 += ax * az;
-            a22 += az * az;
+            a12 += ax * ay;
+            a22 += ay * ay;
             b1 += ax * bx;
-            b2 += az * bx;
+            b2 += ay * bx;
         }
 
         double det = a11 * a22 - a12 * a12;
         if (Math.abs(det) < 1e-9) {
-            // 信标共线，二维无唯一解
+            // 信标共线，平面无唯一解
             return null;
         }
 
-        double x = (a22 * b1 - a12 * b2) / det;
-        double z = (a11 * b2 - a12 * b1) / det;
-        return new double[]{x, z};
+        double east = (a22 * b1 - a12 * b2) / det;
+        double north = (a11 * b2 - a12 * b1) / det;
+        return new double[]{east, north};
     }
 
     /**
@@ -185,16 +188,16 @@ public class LocateService {
     private double[] weightedCentroid(List<Observation> group) {
         if (group.size() == 1) {
             Observation only = group.get(0);
-            return new double[]{only.beacon.getX().doubleValue(), only.beacon.getZ().doubleValue()};
+            return new double[]{only.beacon.getXPos().doubleValue(), only.beacon.getYPos().doubleValue()};
         }
-        double sumW = 0, sx = 0, sz = 0;
+        double sumW = 0, east = 0, north = 0;
         for (Observation o : group) {
             double w = 1.0 / Math.max(o.distance * o.distance, 1e-4);
             sumW += w;
-            sx += w * o.beacon.getX().doubleValue();
-            sz += w * o.beacon.getZ().doubleValue();
+            east += w * o.beacon.getXPos().doubleValue();
+            north += w * o.beacon.getYPos().doubleValue();
         }
-        return new double[]{sx / sumW, sz / sumW};
+        return new double[]{east / sumW, north / sumW};
     }
 
     private BigDecimal scale(double v) {

@@ -126,6 +126,22 @@ public class ApiVO {
         private Long minutesToStart;
     }
 
+    /** 楼层（客户端据此异步加载 3D 模型） */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class FloorVO {
+        private Long id;
+        private String buildingName;
+        private Integer floorNum;
+        private String floorName;
+        /** Addressables 资源地址 */
+        private String mapFile;
+        private BigDecimal mapWidth;
+        private BigDecimal mapHeight;
+    }
+
     /** POI 视图（含楼层信息，便于客户端直接渲染） */
     @Data
     @Builder
@@ -142,6 +158,10 @@ public class ApiVO {
         private BigDecimal y;
         private BigDecimal z;
         private String description;
+        /** 录入的管理员 id */
+        private Long uploaderId;
+        /** 3 已生效 / 0 已停用 */
+        private Integer auditStatus;
     }
 
     /** 分页结果 */
