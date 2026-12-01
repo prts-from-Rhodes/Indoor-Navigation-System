@@ -20,7 +20,7 @@ t_floor → t_poi / t_beacon → t_user → t_nav_record → t_course → t_sche
 | `t_poi` | POI 兴趣点 | → `t_floor` RESTRICT；→ `t_user(uploader_id)` SET NULL；`CHECK audit_status IN (0,3)` |
 | `t_beacon` | 蓝牙信标 | `code`、`mac_address` 各唯一；→ `t_floor` RESTRICT；`CHECK status IN (0,1)` |
 | `t_user` | 用户 | `username` 唯一；`CHECK role_type IN (1,2,3)` |
-| `t_nav_record` | 导航记录 | → `t_user` RESTRICT；→ `t_poi` SET NULL；`CHECK status IN (1,2,3)`；索引 `(user_id, status)` |
+| `t_nav_record` | 导航记录 | → `t_user` RESTRICT；→ `t_poi` SET NULL；`CHECK status IN (1,2,3)`；索引 `(user_id, status)`；**唯一索引 `uk_nav_ongoing_user`（每用户最多一条进行中）** |
 | `t_course` | 课程 | `code` 唯一；→ `t_user(teacher_id)` SET NULL |
 | `t_schedule` | 课表（用户 × 课程 × 教室） | → `t_user` / `t_course` / `t_poi` 均 RESTRICT；`CHECK week_day BETWEEN 1 AND 7`、`CHECK end_time > start_time`；索引 `(user_id, week_day)`、`(poi_id, week_day, start_time)` |
 
@@ -50,6 +50,24 @@ t_floor → t_poi / t_beacon → t_user → t_nav_record → t_course → t_sche
 > 坐标落库口径统一为：`x_pos` 东、`y_pos` 北、`z_pos` 高。接口里的 `y` 是高度、
 > `z` 是北向，与库字段名**不是**一一对应，改代码时按实体 getter 走，别按字母猜。
 
+### 并发保护：每用户最多一条进行中导航
+
+业务要求「同一用户不能同时有两条进行中的导航」。应用层的 `select count` 判断在并发下拦不住
+（快照读不加锁），所以由数据库兜底：
+
+```sql
+`ongoing_user` BIGINT UNSIGNED GENERATED ALWAYS AS
+  (CASE WHEN `status` = 1 THEN `user_id` ELSE NULL END) STORED,
+UNIQUE KEY `uk_nav_ongoing_user` (`ongoing_user`)
+```
+
+- 进行中时 `ongoing_user = user_id`，唯一索引保证每个用户只有一条；
+- 迁到终态（2 完成 / 3 中断）后变 `NULL`，而 MySQL 唯一索引允许多个 `NULL`，历史记录不受限制；
+- 并发插入时后到的那条会抛 `DuplicateKeyException`，后端转成 `409`。
+
+> 副作用：`fk_nav_user` 的 `ON UPDATE` 只能是 `RESTRICT`——MySQL 不允许被存储生成列引用的列
+> 再挂 `ON UPDATE CASCADE`。`user_id` 是主键本身不会被更新，所以没有实际影响。
+
 ### 各表字段概要
 
 **`t_floor`**：`id`、`building_name`、`floor_num`、`floor_name`、`map_file`、`map_width`、`map_height`、`created_at`
@@ -60,7 +78,7 @@ t_floor → t_poi / t_beacon → t_user → t_nav_record → t_course → t_sche
 
 **`t_user`**：`id`、`username`、`password`(BCrypt)、`real_name`、`role_type`、`created_at`
 
-**`t_nav_record`**：`id`、`user_id`、`start_poi_id`、`end_poi_id`、`start_x`、`start_z`、`start_time`、`end_time`、`status`、`total_distance`、`track_points`
+**`t_nav_record`**：`id`、`user_id`、`start_poi_id`、`end_poi_id`、`start_x`、`start_z`、`start_time`、`end_time`、`status`、`total_distance`、`track_points`、`ongoing_user`（生成列）
 
 **`t_course`**：`id`、`code`、`name`、`teacher_id`、`credit`、`created_at`
 

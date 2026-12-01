@@ -125,6 +125,7 @@ paths:
         校验终点 POI 存在后创建「进行中」记录。
 
         - 同一用户不允许同时存在两条进行中的导航（409）
+        - 并发安全：该规则由唯一索引 `uk_nav_ongoing_user` 兜底，多个请求同时发起时只有一个能拿到 navId
         - `startX`/`startZ` 优先于 `startPoiId` 的坐标
       requestBody:
         required: true
@@ -240,7 +241,11 @@ paths:
     post:
       tags: [Nav]
       summary: 正常完成导航（1 → 2）
-      description: 写入轨迹与里程；`mileage` 不传时由 `track` 逐点累加平面距离推算。
+      description: |-
+        写入轨迹与里程；`mileage` 不传时由 `track` 逐点累加平面距离推算。
+
+        终态迁移使用「带 `status = 1` 条件的更新」：并发提交（含与 `/nav/abort` 竞争）时
+        只有一个请求返回 200，其余返回 409，记录不会出现中间状态。
       requestBody:
         required: true
         content:
@@ -275,7 +280,11 @@ paths:
     post:
       tags: [Nav]
       summary: 中断导航（1 → 3）
-      description: 中断是终态，不保存轨迹与里程。
+      description: |-
+        中断是终态，不保存轨迹与里程。
+
+        终态迁移使用「带 `status = 1` 条件的更新」：与 `/nav/finish` 并发抢同一条记录时
+        只有一个成功，另一个返回 409，且 `total_distance` / `track_points` 保持为 NULL。
       requestBody:
         required: true
         content:

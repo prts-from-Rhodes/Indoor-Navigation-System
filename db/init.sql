@@ -155,12 +155,18 @@ CREATE TABLE `t_nav_record` (
   `status`         TINYINT         NOT NULL                COMMENT '状态：1=进行中，2=已完成，3=已中断',
   `total_distance` DECIMAL(10,2)   DEFAULT NULL            COMMENT '总里程（米），与轨迹同批写入',
   `track_points`   LONGTEXT                                COMMENT '轨迹点 JSON；进行中为空，终态一次性写入',
+  `ongoing_user`   BIGINT UNSIGNED GENERATED ALWAYS AS
+                   (CASE WHEN `status` = 1 THEN `user_id` ELSE NULL END) STORED
+                                                           COMMENT '并发控制用生成列：进行中时等于 user_id，终态为 NULL',
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_nav_ongoing_user` (`ongoing_user`),
   KEY `idx_nav_user_status` (`user_id`, `status`),
   KEY `idx_nav_start_poi` (`start_poi_id`),
   KEY `idx_nav_end_poi` (`end_poi_id`),
+  -- 生成列 ongoing_user 引用了 user_id，MySQL 不允许该列再挂 ON UPDATE CASCADE，
+  -- 因此本外键只保留 ON DELETE RESTRICT（user_id 是主键，本身不会被更新）。
   CONSTRAINT `fk_nav_user` FOREIGN KEY (`user_id`) REFERENCES `t_user` (`id`)
-    ON DELETE RESTRICT ON UPDATE CASCADE,
+    ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_nav_start_poi` FOREIGN KEY (`start_poi_id`) REFERENCES `t_poi` (`id`)
     ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_nav_end_poi` FOREIGN KEY (`end_poi_id`) REFERENCES `t_poi` (`id`)
@@ -359,12 +365,18 @@ CREATE TABLE `t_nav_record` (
   `status`         TINYINT         NOT NULL                COMMENT '状态：1=进行中，2=已完成，3=已中断',
   `total_distance` DECIMAL(10,2)   DEFAULT NULL            COMMENT '总里程（米），与轨迹同批写入',
   `track_points`   LONGTEXT                                COMMENT '轨迹点 JSON；进行中为空，终态一次性写入',
+  `ongoing_user`   BIGINT UNSIGNED GENERATED ALWAYS AS
+                   (CASE WHEN `status` = 1 THEN `user_id` ELSE NULL END) STORED
+                                                           COMMENT '并发控制用生成列：进行中时等于 user_id，终态为 NULL',
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_nav_ongoing_user` (`ongoing_user`),
   KEY `idx_nav_user_status` (`user_id`, `status`),
   KEY `idx_nav_start_poi` (`start_poi_id`),
   KEY `idx_nav_end_poi` (`end_poi_id`),
+  -- 生成列 ongoing_user 引用了 user_id，MySQL 不允许该列再挂 ON UPDATE CASCADE，
+  -- 因此本外键只保留 ON DELETE RESTRICT（user_id 是主键，本身不会被更新）。
   CONSTRAINT `fk_nav_user` FOREIGN KEY (`user_id`) REFERENCES `t_user` (`id`)
-    ON DELETE RESTRICT ON UPDATE CASCADE,
+    ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_nav_start_poi` FOREIGN KEY (`start_poi_id`) REFERENCES `t_poi` (`id`)
     ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_nav_end_poi` FOREIGN KEY (`end_poi_id`) REFERENCES `t_poi` (`id`)
