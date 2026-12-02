@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -162,6 +163,33 @@ public class ApiVO {
         private Long uploaderId;
         /** 3 已生效 / 0 已停用 */
         private Integer auditStatus;
+    }
+
+    /** 信标台账视图（含楼层信息，便于客户端直接渲染台账列表） */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class BeaconVO {
+        private Long id;
+        /** 信标编号，如 SL-4-01 */
+        private String code;
+        /** MAC 地址，定位观测匹配台账的唯一依据 */
+        private String mac;
+        private Long floorId;
+        private String building;
+        private Integer floorNo;
+        /** 东向坐标（米） */
+        private BigDecimal x;
+        /** 高度（米） */
+        private BigDecimal y;
+        /** 北向坐标（米） */
+        private BigDecimal z;
+        /** 1 在网 / 0 停用 */
+        private Integer status;
+        /** 状态文案：在网 / 停用 */
+        private String statusText;
+        private LocalDate installDate;
     }
 
     /** 分页结果 */

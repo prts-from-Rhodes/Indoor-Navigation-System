@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: 校园室内外一体化导航系统 API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     基于 Unity3D 的校园导航系统服务端接口。
 
@@ -13,6 +13,7 @@ info:
     - 数据库字段按《需求分析与系统设计》3.2.1～3.2.3 命名（`poi_name`/`x_pos`/`audit_status` 等），
       对外 JSON 仍用精简字段名（`name`/`x`/`auditStatus` 由实体映射），前端按本规范取值即可
     - `DELETE /poi/{id}` 语义为**停用**（`audit_status=0`），不是物理删除
+    - `DELETE /beacon/{id}` 语义同为**停用**（`status=0`），停用后立即退出定位解算
   contact:
     name: 彭程（后端）
 servers:
@@ -26,6 +27,8 @@ tags:
     description: 导航生命周期
   - name: Poi
     description: POI 查询与维护（停用代替删除）
+  - name: Beacon
+    description: 信标台账查询与维护（停用代替删除）
   - name: Floor
     description: 楼层与 3D 模型资源
   - name: Schedule
@@ -531,6 +534,121 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /beacon/list:
+    get:
+      tags: [Beacon]
+      summary: 查询信标台账
+      parameters:
+        - name: floorId
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: includeDisabled
+          in: query
+          description: 是否返回停用信标，默认 false；仅管理员传了才生效，普通用户一律只返回在网信标
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: 信标台账
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/BeaconVO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /beacon/maintain:
+    post:
+      tags: [Beacon]
+      summary: 录入 / 维护信标（管理员）
+      description: |-
+        `id` 为空表示新增，非空表示修改。
+        - `mac` 全局唯一（BR-B1）：它是定位解算把观测匹配到台账的唯一依据；
+        - `code` 全局唯一，与建表约束 `uk_beacon_code` 一致；
+        - 坐标口径与 POI 相同：`x` 东向、`y` 高度、`z` 北向。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BeaconReq'
+            example:
+              code: SL-4-08
+              mac: '48:87:2D:9E:6B:3A'
+              floorId: 1
+              x: 88.5
+              y: 2.8
+              z: 41.0
+              status: 1
+      responses:
+        '200':
+          description: 保存后的信标
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/BeaconVO'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /beacon/{id}:
+    delete:
+      tags: [Beacon]
+      summary: 停用信标（管理员，非物理删除）
+      description: |-
+        与 POI 同口径（BR-B3）：只把 `status` 置为 0，不删除台账记录。
+        - 停用后 `GET /beacon/list` 默认不再返回；
+        - `/nav/beacon` 解算只取 `status = 1` 的信标，该信标立即退出定位；
+        - 恢复时调 `POST /beacon/maintain` 带 `id` + `"status": 1`。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 已停用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+              example:
+                code: 0
+                msg: 已停用
+                data: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
   /schedule/list:
     get:
       tags: [Schedule]
@@ -964,6 +1082,87 @@ components:
           type: boolean
           nullable: true
           description: 置 true 可将已停用 POI 重新启用；不传保持原状态
+
+    BeaconReq:
+      type: object
+      required: [code, mac, floorId, x]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 为空 = 新增，非空 = 修改
+          nullable: true
+        code:
+          type: string
+          maxLength: 20
+          description: 信标编号，全局唯一（uk_beacon_code）
+        mac:
+          type: string
+          pattern: '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$'
+          description: MAC 地址，全局唯一（uk_beacon_mac）；服务端统一转大写存储
+        floorId:
+          type: integer
+          format: int64
+        x:
+          type: number
+          description: 东向坐标（米），入库 x_pos
+        y:
+          type: number
+          nullable: true
+          description: 高度（米），入库 z_pos；不传按 0 处理
+        z:
+          type: number
+          nullable: true
+          description: 北向坐标（米），入库 y_pos；不传按 0 处理
+        status:
+          type: integer
+          nullable: true
+          enum: [0, 1]
+          description: 1 在网 / 0 停用；新增不传视为在网，修改不传保持原状态
+        installDate:
+          type: string
+          format: date
+          nullable: true
+
+    BeaconVO:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+          description: 信标编号
+        mac:
+          type: string
+          description: 对应 mac_address，定位时用它匹配观测值
+        floorId:
+          type: integer
+          format: int64
+        building:
+          type: string
+        floorNo:
+          type: integer
+        x:
+          type: number
+          description: 东向坐标（来自 x_pos）
+        y:
+          type: number
+          description: 高度（来自 z_pos）
+        z:
+          type: number
+          description: 北向坐标（来自 y_pos）
+        status:
+          type: integer
+          description: 1 在网 / 0 停用
+          enum: [0, 1]
+        statusText:
+          type: string
+          description: 在网 / 停用
+        installDate:
+          type: string
+          format: date
+          nullable: true
 
     PoiVO:
       type: object

@@ -1,8 +1,12 @@
 # 校园室内外一体化导航系统 · 接口文档
 
-> 版本 v1.1 ｜ 维护：彭程（后端）｜ 对应工程 `server/`（Spring Boot 3.4 + MyBatis-Plus + MySQL 8）
+> 版本 v1.2 ｜ 维护：彭程（后端）｜ 对应工程 `server/`（Spring Boot 3.4 + MyBatis-Plus + MySQL 8）
 >
 > 本文档是前后端联调的唯一契约来源。字段变更须同步修改本文档与 `server/` 代码，并在群里通知。
+>
+> v1.2 变更（补齐 UC-4 信标台账维护）：新增 `/beacon/list`、`/beacon/maintain`、
+> `DELETE /beacon/{id}` 三个接口；信标用 `status`（1 在网 / 0 停用）表达生命周期，
+> 与 POI 的 `auditStatus`（3/0）语义一致但字段不同，不要混用。
 >
 > v1.1 变更（对齐《需求分析与系统设计 v4》）：`/poi/list` 新增 `includeDisabled`；
 > `DELETE /poi/{id}` 由物理删除改为**停用**（`auditStatus=0`）；POI 新增
@@ -403,7 +407,7 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
 
 ---
 
-## 四、POI 接口（UC-4 管理地图）
+## 四、地图资源接口（UC-4 管理地图：POI / 信标 / 楼层）
 
 ### 4.1 查询 POI 列表
 
@@ -537,6 +541,103 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
 
 > 客户端拿到坐标后的摆放公式：`localX = x`、`localZ = z`、`localY = y`（层内平面定位时 `y` 为信标平均高度）。`mapWidth/mapHeight` 只用于边界裁剪与缩放校验。
 
+### 4.5 查询信标台账
+
+`GET /beacon/list?floorId=2&includeDisabled=true` ｜ 需登录
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `floorId` | long | 否 | 按楼层过滤，不传返回全部 |
+| `includeDisabled` | boolean | 否 | 是否返回停用信标，默认 `false`。**仅管理员传了才生效**，普通用户传了也只返回在网信标 |
+
+**响应**
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": [
+    {
+      "id": 1,
+      "code": "SL-4-01",
+      "mac": "48:87:2D:9E:6B:34",
+      "floorId": 1,
+      "building": "双理楼",
+      "floorNo": 4,
+      "x": 12.500,
+      "y": 2.800,
+      "z": 36.200,
+      "status": 1,
+      "statusText": "在网",
+      "installDate": "2026-11-20"
+    }
+  ]
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `code` | string | 信标编号，全局唯一 |
+| `mac` | string | 对应 `mac_address`，定位时用它匹配观测值 |
+| `x` / `y` / `z` | decimal | 与 POI 同口径：`x` 东向、`y` 高度、`z` 北向 |
+| `status` | int | `1` 在网 / `0` 停用，见 1.6 |
+| `statusText` | string | `在网` / `停用`，可直接显示 |
+| `installDate` | string | 安装日期 `yyyy-MM-dd`，可为 `null` |
+
+### 4.6 录入 / 维护信标（管理员）
+
+`POST /beacon/maintain` ｜ 需登录 **且 role = 1**
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `id` | long | 否 | 为空 = 新增；非空 = 修改 |
+| `code` | string | 是 | 信标编号，≤20 字符，**全局唯一**（`uk_beacon_code`） |
+| `mac` | string | 是 | 格式 `AA:BB:CC:DD:EE:FF`，**全局唯一**（`uk_beacon_mac`）；服务端统一转大写存储 |
+| `floorId` | long | 是 | 所属楼层，必须已存在 |
+| `x` | decimal | 是 | 东向坐标（米） |
+| `y` | decimal | 否 | 高度（米），不传按 `0` 处理 |
+| `z` | decimal | 否 | 北向坐标（米），不传按 `0` 处理 |
+| `status` | int | 否 | `1` 在网 / `0` 停用，不传新增视为在网、修改保持原状态 |
+| `installDate` | string | 否 | `yyyy-MM-dd` |
+
+```json
+{
+  "code": "SL-4-08",
+  "mac": "48:87:2D:9E:6B:3A",
+  "floorId": 1,
+  "x": 88.5,
+  "y": 2.8,
+  "z": 41.0,
+  "status": 1
+}
+```
+
+**响应**：返回保存后的信标（结构同 4.5 的数组元素）
+
+**错误**：`400` MAC 格式非法或 `status` 取值非 0/1；`403` 非管理员；
+`404` 楼层不存在 / 信标不存在；`409` MAC 或编号已被占用
+
+> MAC 唯一是硬约束：它是定位解算把一次观测匹配到台账的唯一依据，重复会让一次观测
+> 同时命中两台信标，解算结果不可信（设计文档 BR-B1）。
+
+### 4.7 停用信标（管理员）
+
+`DELETE /beacon/{id}` ｜ 需登录 **且 role = 1**
+
+> 与 POI 同口径：语义是**停用**，不是物理删除。停用后 `/nav/beacon` 解算只取
+> `status = 1` 的信标，该信标立即退出定位；但台账记录与历史导航记录保持可追溯（BR-B3）。
+
+**响应**：`{ "code": 0, "msg": "已停用", "data": null }`
+
+停用后：
+- `GET /beacon/list` 默认不再返回它；
+- 管理员传 `includeDisabled=true` 仍可查到；
+- 需要恢复时调 `POST /beacon/maintain` 带 `id` + `"status": 1`。
+
+**错误**：`403` 非管理员；`404` 信标不存在；`409` 该信标已处于停用状态
+
 ---
 
 ## 五、课表与教室状态接口（UC-5）
@@ -650,6 +751,9 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
 9. GET  /nav/history                查看历史记录
 10. GET /schedule/list              查课表
 11. GET /schedule/classroom-status  查教室状态
+12. GET /beacon/list                查信标台账（管理员加 includeDisabled=true）
+13. POST /beacon/maintain           录 / 改信标（管理员）
+14. DELETE /beacon/{id}             停用信标（管理员）
 ```
 
 ### 6.4 curl 快速验证
@@ -678,4 +782,16 @@ curl -s -X POST http://localhost:8080/nav/beacon \
 
 # 6. 停用 POI（管理员）
 curl -s -X DELETE http://localhost:8080/poi/11 -H "Authorization: Bearer $ADMIN_TOKEN"
+
+# 7. 查信标台账（管理员可带 includeDisabled）
+curl -s "http://localhost:8080/beacon/list?includeDisabled=true" \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+
+# 8. 新增信标（管理员）
+curl -s -X POST http://localhost:8080/beacon/maintain \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"code":"SL-4-08","mac":"48:87:2D:9E:6B:3A","floorId":1,"x":88.5,"y":2.8,"z":41.0}'
+
+# 9. 停用信标（管理员，返回后 /nav/beacon 解算即不再使用它）
+curl -s -X DELETE http://localhost:8080/beacon/8 -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
