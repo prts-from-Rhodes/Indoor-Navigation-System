@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  兴趣点数据访问。
+  POI 不设物理删除（设计文档 B4），停用以 audit_status = 0 表达，
+  因此这里提供一个带状态条件的停用语句，影响行数为 0 即说明该 POI 已停用或不存在。
+-->
+<mapper namespace="com.qst.campusnav.mapper.PoiMapper">
+
+    <!--
+      条件查询：楼层、类型、是否包含已停用。
+      默认只返回生效项（audit_status = 3）；管理员传 includeDisabled = true 才可见停用项。
+    -->
+    <select id="selectByCondition" resultType="com.qst.campusnav.entity.Poi">
+        SELECT * FROM t_poi
+        <where>
+            <if test="floorId != null">
+                AND floor_id = #{floorId}
+            </if>
+            <if test="poiType != null and poiType != ''">
+                AND poi_type = #{poiType}
+            </if>
+            <if test="includeDisabled == null or !includeDisabled">
+                AND audit_status = 3
+            </if>
+        </where>
+        ORDER BY floor_id ASC, id ASC
+    </select>
+
+    <!-- 查某楼层下生效的指定类型 POI，用于教室状态判定（poi_type = classroom）。 -->
+    <select id="selectEffectiveByFloorAndType" resultType="com.qst.campusnav.entity.Poi">
+        SELECT * FROM t_poi
+         WHERE floor_id = #{floorId}
+           AND poi_type = #{poiType}
+           AND audit_status = 3
+         ORDER BY id ASC
+    </select>
+
+    <!--
+      停用 POI：仅当当前仍生效时置 0，避免重复停用覆盖审计信息。
+      返回影响行数；0 表示不存在或已停用。
+    -->
+    <update id="disableById">
+        UPDATE t_poi SET audit_status = 0
+         WHERE id = #{id}
+           AND audit_status = 3
+    </update>
+
+</mapper>

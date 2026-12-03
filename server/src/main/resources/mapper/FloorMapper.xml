@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 楼层数据访问。 -->
+<mapper namespace="com.qst.campusnav.mapper.FloorMapper">
+
+    <!--
+      按楼宇名称查楼层；building 为空时返回全部。
+      排序按「楼宇 → 楼层号」，保证客户端楼层选择列表的顺序稳定。
+    -->
+    <select id="selectByBuilding" resultType="com.qst.campusnav.entity.Floor">
+        SELECT * FROM t_floor
+        <where>
+            <if test="building != null and building != ''">
+                AND building_name = #{building}
+            </if>
+        </where>
+        ORDER BY building_name ASC, floor_num ASC
+    </select>
+
+    <!--
+      同楼同层号是否已存在（BR-F1，对应 uk_building_floor）。
+      excludeId：修改时排除自身；新增传 null。
+    -->
+    <select id="countByBuildingAndFloor" resultType="long">
+        SELECT COUNT(1) FROM t_floor
+         WHERE building_name = #{building}
+           AND floor_num = #{floorNum}
+        <if test="excludeId != null">
+            AND id != #{excludeId}
+        </if>
+    </select>
+
+</mapper>

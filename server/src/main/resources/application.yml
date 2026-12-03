@@ -27,6 +27,9 @@ spring:
     default-property-inclusion: always
 
 mybatis-plus:
+  # 具名 Mapper 方法对应的 SQL 统一放在 resources/mapper/*.xml，
+  # 接口里只留方法签名（改 SQL 不用重编译 Java）
+  mapper-locations: classpath*:/mapper/**/*.xml
   configuration:
     map-underscore-to-camel-case: true
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl

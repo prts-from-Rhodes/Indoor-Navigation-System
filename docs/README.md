@@ -47,3 +47,21 @@
 数据库字段按设计文档命名（`poi_name`、`x_pos`、`role_type` 等），
 对外 JSON 字段按 `API.md` 保持短名（`name`、`x`、`role` 等）。
 实体上用 `@TableField` 做映射，**不要为了对齐 JSON 去改数据库列名**。
+
+## 后端 Mapper 约定
+
+SQL 与接口分离，**接口里不写注解 SQL**：
+
+| 层 | 位置 | 约定 |
+| --- | --- | --- |
+| 接口 | `server/src/main/java/com/qst/campusnav/mapper/XxxMapper.java` | 只留方法签名 + `@Param` + 注释，继承 `BaseMapper<T>` 获得通用 CRUD |
+| SQL | `server/src/main/resources/mapper/XxxMapper.xml` | `namespace` 必须等于接口全限定名，`id` 必须等于方法名 |
+
+- `mapper-locations` 已在 `application.yml` 配为 `classpath*:/mapper/**/*.xml`。
+- 动态 SQL 用 XML 标签（`<where>` / `<if>` / `<foreach>`），不再写 `<script>` 包裹。
+- XML 里 `<` 必须转义成 `&lt;`，`!=` 可直接写。
+- 实体查询用 `resultType` + `map-underscore-to-camel-case: true`，靠驼峰自动映射，不必写 `resultMap`；
+  联表结果（如 `NavHistoryRow`）用列别名对齐属性名。
+- 分页方法（`selectHistoryPage`）**不要写 `LIMIT`**，由 `PaginationInnerInterceptor` 改写。
+- 改 SQL 只需改 XML，不用重编译 Java；改方法名要同步改两处，漏改会在启动时报
+  `Mapped Statements collection does not contain value for ...`。

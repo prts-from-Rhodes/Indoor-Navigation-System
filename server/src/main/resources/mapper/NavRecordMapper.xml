@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  导航记录数据访问。
+  除通用 CRUD 外，这里下沉了三类带业务语义的语句：
+    1. 联表查询：历史列表需要起终点名称，一次 JOIN 取回，避免逐条回查 POI（N+1）；
+    2. 条件更新：状态迁移必须由 WHERE status = 1 裁决，影响行数为 0 即说明已被并发请求抢先迁移；
+    3. 计数：判断用户是否已有进行中的导航。
+-->
+<mapper namespace="com.qst.campusnav.mapper.NavRecordMapper">
+
+    <!-- 历史列表与详情共用的列清单，避免两处手写不一致 -->
+    <sql id="historyColumns">
+        r.id,
+        r.user_id        AS userId,
+        r.start_poi_id   AS startPoiId,
+        sp.poi_name      AS startPoiName,
+        r.end_poi_id     AS endPoiId,
+        ep.poi_name      AS endPoiName,
+        r.start_time     AS startTime,
+        r.end_time       AS endTime,
+        r.status         AS status,
+        r.total_distance AS totalDistance,
+        r.track_points   AS trackPoints
+    </sql>
+
+    <!--
+      分页查询某用户的历史记录，并联表带出起点与终点名称。
+      旧实现在 Service 里对每条记录调用两次 selectById 取名字，10 条记录即 20 次额外查询；
+      改为一次 JOIN 后，整页固定 2 次 SQL（count + 数据）。
+      分页由 MyBatis-Plus 的 PaginationInnerInterceptor 改写 SQL，XML 里不用写 LIMIT。
+    -->
+    <select id="selectHistoryPage" resultType="com.qst.campusnav.vo.NavHistoryRow">
+        SELECT
+        <include refid="historyColumns"/>
+          FROM t_nav_record r
+          LEFT JOIN t_poi sp ON sp.id = r.start_poi_id
+          LEFT JOIN t_poi ep ON ep.id = r.end_poi_id
+         WHERE r.user_id = #{userId}
+         ORDER BY r.start_time DESC, r.id DESC
+    </select>
+
+    <!-- 单条详情，同样联表带出名称。 -->
+    <select id="selectHistoryById" resultType="com.qst.campusnav.vo.NavHistoryRow">
+        SELECT
+        <include refid="historyColumns"/>
+          FROM t_nav_record r
+          LEFT JOIN t_poi sp ON sp.id = r.start_poi_id
+          LEFT JOIN t_poi ep ON ep.id = r.end_poi_id
+         WHERE r.id = #{id}
+    </select>
+
+    <!-- 该用户进行中的记录数。仅用于友好提示，真正的并发保护是唯一索引 uk_nav_ongoing_user。 -->
+    <select id="countOngoing" resultType="long">
+        SELECT COUNT(1) FROM t_nav_record
+         WHERE user_id = #{userId}
+           AND status = 1
+    </select>
+
+    <!--
+      正常完成：仅当记录仍处于进行中时迁移到已完成，并一次性写入里程与轨迹。
+      返回影响行数；0 表示已被其他请求结束（或状态不符），调用方应返回 409。
+    -->
+    <update id="finishIfOngoing">
+        UPDATE t_nav_record
+           SET status = 2,
+               end_time = #{endTime},
+               total_distance = #{mileage},
+               track_points = #{track}
+         WHERE id = #{id}
+           AND status = 1
+    </update>
+
+    <!--
+      中断：仅当记录仍处于进行中时迁移到已中断，并清空里程与轨迹。
+      返回影响行数；0 表示已被并发请求处理。
+    -->
+    <update id="abortIfOngoing">
+        UPDATE t_nav_record
+           SET status = 3,
+               end_time = #{endTime},
+               total_distance = NULL,
+               track_points = NULL
+         WHERE id = #{id}
+           AND status = 1
+    </update>
+
+</mapper>

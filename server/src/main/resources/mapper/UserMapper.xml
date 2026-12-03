@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  用户数据访问。
+  登录与注册查重的条件固定且高频，下沉为具名方法，避免在 Service 里重复拼 QueryWrapper。
+-->
+<mapper namespace="com.qst.campusnav.mapper.UserMapper">
+
+    <!-- 按用户名取用户（登录用）。username 上有唯一索引，最多一条。 -->
+    <select id="selectByUsername" resultType="com.qst.campusnav.entity.User">
+        SELECT * FROM t_user WHERE username = #{username} LIMIT 1
+    </select>
+
+    <!-- 用户名是否已存在（注册前置查重）。 -->
+    <select id="countByUsername" resultType="long">
+        SELECT COUNT(1) FROM t_user WHERE username = #{username}
+    </select>
+
+</mapper>

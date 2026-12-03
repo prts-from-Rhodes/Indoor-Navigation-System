@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 课程数据访问。 -->
+<mapper namespace="com.qst.campusnav.mapper.CourseMapper">
+
+    <!-- 按 id 集合批量取课程，供课表/教室状态一次性装配课程与教师信息，避免逐条回查。 -->
+    <select id="selectCoursesByIds" resultType="com.qst.campusnav.entity.Course">
+        SELECT * FROM t_course
+         WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <!-- 按课程代码查（uk_course_code 唯一），课程导入时作为 upsert 的匹配键。 -->
+    <select id="selectByCode" resultType="com.qst.campusnav.entity.Course">
+        SELECT * FROM t_course WHERE code = #{code}
+    </select>
+
+</mapper>
