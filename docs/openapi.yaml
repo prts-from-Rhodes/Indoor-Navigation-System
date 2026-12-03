@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: 校园室内外一体化导航系统 API
-  version: 1.3.0
+  version: 1.4.0
   description: |
     基于 Unity3D 的校园导航系统服务端接口。
 
@@ -541,6 +541,42 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /floor/maintain:
+    post:
+      tags: [Floor]
+      summary: 录入 / 维护楼层与地图资源（管理员）
+      description: |
+        `id` 为空新增，非空修改。`(buildingName, floorNum)` 全局唯一，重复返回 409。
+        `mapFile` 允许为空：先建档、后补模型是现场常态，客户端遇到空值应提示「地图未就绪」。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FloorReq'
+      responses:
+        '200':
+          description: 保存后的楼层
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FloorVO'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
   /beacon/list:
     get:
       tags: [Beacon]
@@ -716,6 +752,85 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /course/import:
+    post:
+      tags: [Schedule]
+      summary: 批量导入课程目录（管理员）
+      description: |
+        按课程代码 upsert：代码已存在则更新名称／教师／学分，不存在则新增。
+        整批一个事务，任一条非法（批内代码重复、教师不存在）整批回滚。
+        服务端把课程代码统一转大写去空格，`cs101` 与 `CS101` 视为同一门课。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [courses]
+              properties:
+                courses:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: '#/components/schemas/CourseReq'
+      responses:
+        '200':
+          description: 导入结果统计
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CourseImportVO'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /schedule/maintain:
+    post:
+      tags: [Schedule]
+      summary: 维护排课 = 维护教室状态（管理员）
+      description: |
+        教室状态是由排课实时推导的派生量，没有可直接改写的状态字段，
+        因此维护教室可用状态的唯一入口就是维护排课。
+
+        `id` 为空新增，非空修改。写入前拦截两类冲突并返回 409：
+        学生同星期同一教学周区间内时间重叠；教室同星期同一教学周区间内已被占用。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleReq'
+      responses:
+        '200':
+          description: 保存后的排课
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ScheduleVO'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
 components:
   securitySchemes:
@@ -1243,6 +1358,117 @@ components:
         mapHeight:
           type: number
           description: 地图高度（米）
+
+    FloorReq:
+      type: object
+      required: [buildingName, floorNum, floorName]
+      properties:
+        id:
+          type: integer
+          format: int64
+          nullable: true
+          description: 为空新增，非空修改
+        buildingName:
+          type: string
+          maxLength: 50
+        floorNum:
+          type: integer
+          minimum: -5
+          maximum: 99
+          description: 楼层号，同楼栋内唯一
+        floorName:
+          type: string
+          maxLength: 50
+        mapFile:
+          type: string
+          maxLength: 255
+          nullable: true
+          description: Addressables 地址，允许为空（先建档后补模型）
+        mapWidth:
+          type: number
+          minimum: 0
+          description: 不传按 0
+        mapHeight:
+          type: number
+          minimum: 0
+          description: 不传按 0
+
+    CourseReq:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          maxLength: 30
+          description: 课程代码，全局唯一，upsert 匹配键；服务端统一转大写去空格
+        name:
+          type: string
+          maxLength: 100
+        teacherId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 授课教师，可为空；指定时必须存在
+        credit:
+          type: number
+          minimum: 0
+          maximum: 99.9
+
+    CourseImportVO:
+      type: object
+      properties:
+        total:
+          type: integer
+          description: 本批提交条数
+        inserted:
+          type: integer
+        updated:
+          type: integer
+        courseIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+
+    ScheduleReq:
+      type: object
+      required: [userId, courseId, poiId, weekDay, startTime, endTime]
+      properties:
+        id:
+          type: integer
+          format: int64
+          nullable: true
+          description: 为空新增，非空修改
+        userId:
+          type: integer
+          format: int64
+        courseId:
+          type: integer
+          format: int64
+        poiId:
+          type: integer
+          format: int64
+          description: 上课教室，必须是已生效且 category=classroom 的 POI
+        weekDay:
+          type: integer
+          minimum: 1
+          maximum: 7
+        startTime:
+          type: string
+          example: '08:00'
+          description: 接受 HH:mm 或 HH:mm:ss
+        endTime:
+          type: string
+          example: '09:40'
+          description: 必须晚于 startTime
+        weekStart:
+          type: integer
+          minimum: 1
+          default: 1
+        weekEnd:
+          type: integer
+          minimum: 1
+          default: 18
 
     ScheduleVO:
       type: object

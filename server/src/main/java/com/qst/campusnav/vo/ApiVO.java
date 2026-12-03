@@ -209,4 +209,20 @@ public class ApiVO {
         private Long page;
         private Long size;
     }
+
+    /** 课程导入结果：按课程代码 upsert 后的统计 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CourseImportVO {
+        /** 本批提交的课程条数 */
+        private Integer total;
+        /** 新增条数 */
+        private Integer inserted;
+        /** 更新条数 */
+        private Integer updated;
+        /** 处理后仍有效的课程 id，按提交顺序 */
+        private List<Long> courseIds;
+    }
 }

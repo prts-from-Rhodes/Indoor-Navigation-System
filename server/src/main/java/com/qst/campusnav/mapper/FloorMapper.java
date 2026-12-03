@@ -28,4 +28,21 @@ public interface FloorMapper extends BaseMapper<Floor> {
             </script>
             """)
     List<Floor> selectByBuilding(@Param("building") String building);
+
+    /**
+     * 同楼同层号是否已存在（BR-F1，对应 uk_building_floor）。
+     *
+     * @param excludeId 修改时排除自身；新增传 null
+     */
+    @Select("""
+            <script>
+            SELECT COUNT(1) FROM t_floor
+             WHERE building_name = #{building}
+               AND floor_num = #{floorNum}
+            <if test='excludeId != null'>AND id &lt;&gt; #{excludeId}</if>
+            </script>
+            """)
+    long countByBuildingAndFloor(@Param("building") String building,
+                                 @Param("floorNum") Integer floorNum,
+                                 @Param("excludeId") Long excludeId);
 }

@@ -2,6 +2,7 @@ package com.qst.campusnav.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.qst.campusnav.common.BusinessException;
+import com.qst.campusnav.dto.ScheduleDTO;
 import com.qst.campusnav.entity.Course;
 import com.qst.campusnav.entity.Floor;
 import com.qst.campusnav.entity.Poi;
@@ -16,6 +17,7 @@ import com.qst.campusnav.security.UserContext;
 import com.qst.campusnav.vo.ApiVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -46,6 +48,83 @@ public class ScheduleService {
     private final PoiMapper poiMapper;
     private final FloorMapper floorMapper;
     private final UserMapper userMapper;
+
+    /**
+     * 管理员维护排课记录（UC-4 管理地图 · 教室状态维护）。id 为空 → 新增；非空 → 修改。
+     *
+     * <p>「教室状态」是由排课实时推导的派生量，没有一个 status 字段可以改，
+     * 因此维护教室可用状态的唯一入口就是维护排课。这里把两类冲突在写入前拦掉：</p>
+     * <ol>
+     *   <li>同一学生在同一时段被排了两门课；</li>
+     *   <li>同一教室在同一时段被两门课占用。</li>
+     * </ol>
+     */
+    @Transactional
+    public ApiVO.ScheduleVO maintain(ScheduleDTO dto) {
+        UserContext.requireAdmin();
+
+        if (!dto.getEndTime().isAfter(dto.getStartTime())) {
+            throw BusinessException.badRequest("结束时间必须晚于开始时间");
+        }
+
+        int weekStart = dto.getWeekStart() == null ? 1 : dto.getWeekStart();
+        int weekEnd = dto.getWeekEnd() == null ? 18 : dto.getWeekEnd();
+        if (weekEnd < weekStart) {
+            throw BusinessException.badRequest("结束教学周不能小于起始教学周");
+        }
+
+        // 关联对象必须存在，否则外键报错只能给用户一句 500
+        if (userMapper.selectById(dto.getUserId()) == null) {
+            throw BusinessException.notFound("课表所属用户不存在：" + dto.getUserId());
+        }
+        if (courseMapper.selectById(dto.getCourseId()) == null) {
+            throw BusinessException.notFound("课程不存在：" + dto.getCourseId());
+        }
+        Poi poi = poiMapper.selectById(dto.getPoiId());
+        if (poi == null) {
+            throw BusinessException.notFound("教室不存在：" + dto.getPoiId());
+        }
+        if (!"classroom".equals(poi.getPoiType())) {
+            throw BusinessException.badRequest("该 POI 不是教室（poi_type 需为 classroom）：" + poi.getPoiName());
+        }
+        if (!Integer.valueOf(Poi.AUDIT_EFFECTIVE).equals(poi.getAuditStatus())) {
+            throw BusinessException.badRequest("该教室已停用，不能排课：" + poi.getPoiName());
+        }
+
+        if (scheduleMapper.countUserConflict(dto.getUserId(), dto.getWeekDay(),
+                dto.getStartTime(), dto.getEndTime(), weekStart, weekEnd, dto.getId()) > 0) {
+            throw BusinessException.conflict("该学生在此时间段已有课程，请先调整已有排课");
+        }
+        if (scheduleMapper.countClassroomConflict(dto.getPoiId(), dto.getWeekDay(),
+                dto.getStartTime(), dto.getEndTime(), weekStart, weekEnd, dto.getId()) > 0) {
+            throw BusinessException.conflict("该教室在此时间段已被占用：" + poi.getPoiName());
+        }
+
+        Schedule schedule;
+        if (dto.getId() == null) {
+            schedule = new Schedule();
+        } else {
+            schedule = scheduleMapper.selectById(dto.getId());
+            if (schedule == null) {
+                throw BusinessException.notFound("排课记录不存在：" + dto.getId());
+            }
+        }
+        schedule.setUserId(dto.getUserId());
+        schedule.setCourseId(dto.getCourseId());
+        schedule.setPoiId(dto.getPoiId());
+        schedule.setWeekDay(dto.getWeekDay());
+        schedule.setStartTime(dto.getStartTime());
+        schedule.setEndTime(dto.getEndTime());
+        schedule.setWeekStart(weekStart);
+        schedule.setWeekEnd(weekEnd);
+
+        if (dto.getId() == null) {
+            scheduleMapper.insert(schedule);
+        } else {
+            scheduleMapper.updateById(schedule);
+        }
+        return toScheduleVO(List.of(schedule)).get(0);
+    }
 
     /**
      * 当前用户的个人课表，按星期与开始时间排序。
@@ -148,7 +227,7 @@ public class ScheduleService {
 
         Schedule hit = ongoing != null ? ongoing : upcoming;
         Course course = hit == null ? null : courseMap.get(hit.getCourseId());
-        User teacher = course == null ? null : teacherMap.get(course.getTeacherId());
+        User teacher = teacherOf(course, teacherMap);
 
         String timeRange = hit == null ? null
                 : hit.getStartTime().format(HH_MM) + "-" + hit.getEndTime().format(HH_MM);
@@ -196,7 +275,7 @@ public class ScheduleService {
         List<ApiVO.ScheduleVO> result = new ArrayList<>(schedules.size());
         for (Schedule s : schedules) {
             Course course = courseMap.get(s.getCourseId());
-            User teacher = course == null ? null : teacherMap.get(course.getTeacherId());
+            User teacher = teacherOf(course, teacherMap);
             Poi poi = poiMap.get(s.getPoiId());
             Floor floor = poi == null ? null : floorMap.get(poi.getFloorId());
 
@@ -219,6 +298,19 @@ public class ScheduleService {
         return result;
     }
 
+    /**
+     * 取课程对应的教师。
+     * <p>注意 {@code Map.of()} 这类不可变 Map 对 {@code get(null)} 会直接抛 NPE，
+     * 而 {@code course.teacher_id} 本来就可空（课程目录先建、教师后指派），
+     * 所以这里必须先判空再查表。</p>
+     */
+    private User teacherOf(Course course, Map<Long, User> teacherMap) {
+        if (course == null || course.getTeacherId() == null) {
+            return null;
+        }
+        return teacherMap.get(course.getTeacherId());
+    }
+
     private Map<Long, Course> loadCourses(Collection<Schedule> schedules) {
         if (schedules.isEmpty()) {
             return Map.of();
@@ -228,8 +320,7 @@ public class ScheduleService {
                 .collect(Collectors.toMap(Course::getId, Function.identity(), (a, b) -> a));
     }
 
-    private Map<Long, User> loadTeachers(Collection<Course> courses) {
-        List<Long> ids = courses.stream()
+    private Map<Long, User> loadTeachers(Collection<Course> courses) {        List<Long> ids = courses.stream()
                 .map(Course::getTeacherId)
                 .filter(java.util.Objects::nonNull)
                 .distinct()

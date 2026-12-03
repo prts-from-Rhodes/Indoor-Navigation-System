@@ -26,4 +26,10 @@ public interface CourseMapper extends BaseMapper<Course> {
             </script>
             """)
     List<Course> selectCoursesByIds(@Param("ids") Collection<Long> ids);
+
+    /**
+     * 按课程代码查（uk_course_code 唯一），课程导入时作为 upsert 的匹配键。
+     */
+    @Select("SELECT * FROM t_course WHERE code = #{code}")
+    Course selectByCode(@Param("code") String code);
 }

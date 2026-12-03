@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.time.LocalTime;
 import java.util.Collection;
 import java.util.List;
 
@@ -42,4 +43,55 @@ public interface ScheduleMapper extends BaseMapper<Schedule> {
             </script>
             """)
     List<Long> selectScheduledPoiIds(@Param("poiIds") Collection<Long> poiIds);
+
+    /**
+     * 同一用户在同一星期、同一教学周区间内，是否已有时间段重叠的课。
+     * <p>重叠判定：{@code start < otherEnd AND end > otherStart}。
+     * 教学周区间也要求重叠，否则周次不交叉的两门课不算冲突。</p>
+     *
+     * @param excludeId 修改时排除自身；新增传 null
+     */
+    @Select("""
+            <script>
+            SELECT COUNT(1) FROM t_schedule
+             WHERE user_id = #{userId}
+               AND week_day = #{weekDay}
+               AND start_time &lt; #{endTime}
+               AND end_time &gt; #{startTime}
+               AND week_start &lt;= #{weekEnd}
+               AND week_end &gt;= #{weekStart}
+            <if test='excludeId != null'>AND id &lt;&gt; #{excludeId}</if>
+            </script>
+            """)
+    long countUserConflict(@Param("userId") Long userId,
+                           @Param("weekDay") Integer weekDay,
+                           @Param("startTime") LocalTime startTime,
+                           @Param("endTime") LocalTime endTime,
+                           @Param("weekStart") Integer weekStart,
+                           @Param("weekEnd") Integer weekEnd,
+                           @Param("excludeId") Long excludeId);
+
+    /**
+     * 同一教室在同一星期、同一教学周区间内是否已被占用。
+     * <p>这是「教室状态」的唯一事实来源：状态由排课实时推导，因此排课时就必须拦住冲突。</p>
+     */
+    @Select("""
+            <script>
+            SELECT COUNT(1) FROM t_schedule
+             WHERE poi_id = #{poiId}
+               AND week_day = #{weekDay}
+               AND start_time &lt; #{endTime}
+               AND end_time &gt; #{startTime}
+               AND week_start &lt;= #{weekEnd}
+               AND week_end &gt;= #{weekStart}
+            <if test='excludeId != null'>AND id &lt;&gt; #{excludeId}</if>
+            </script>
+            """)
+    long countClassroomConflict(@Param("poiId") Long poiId,
+                                @Param("weekDay") Integer weekDay,
+                                @Param("startTime") LocalTime startTime,
+                                @Param("endTime") LocalTime endTime,
+                                @Param("weekStart") Integer weekStart,
+                                @Param("weekEnd") Integer weekEnd,
+                                @Param("excludeId") Long excludeId);
 }

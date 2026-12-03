@@ -1,8 +1,13 @@
 # 校园室内外一体化导航系统 · 接口文档
 
-> 版本 v1.3 ｜ 维护：彭程（后端）｜ 对应工程 `server/`（Spring Boot 3.4 + MyBatis-Plus + MySQL 8）
+> 版本 v1.4 ｜ 维护：彭程（后端）｜ 对应工程 `server/`（Spring Boot 3.4 + MyBatis-Plus + MySQL 8）
 >
 > 本文档是前后端联调的唯一契约来源。字段变更须同步修改本文档与 `server/` 代码，并在群里通知。
+>
+> v1.4 变更（补齐 UC-4 管理地图写入侧）：新增 `/floor/maintain`（楼层与地图资源维护）、
+> `/course/import`（课程目录批量导入，按课程代码 upsert）、`/schedule/maintain`（排课维护，
+> 即教室状态维护，写入前拦截学生撞课与教室撞课）。至此 uc-4 四项维护全部可用。
+> 另修正一处 NPE：课程未指派教师时，课表装配会对不可变 Map 取 null 键抛异常。
 >
 > v1.3 变更（定位算法对照开源项目 megagao/IndoorPos 完善）：新增 RSSI 滑动窗口截尾平均预处理、
 > 高度补偿平面距离、≥4 信标 C(n,3) 组合加权三边定位；`LocationVO` 新增 `algorithm` 字段；
@@ -583,6 +588,35 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
 
 > 客户端拿到坐标后的摆放公式：`localX = x`、`localZ = z`、`localY = y`（层内平面定位时 `y` 为信标平均高度）。`mapWidth/mapHeight` 只用于边界裁剪与缩放校验。
 
+**维护楼层（管理员）** `POST /floor/maintain` ｜ 需管理员
+
+`id` 为空新增，非空修改；`(buildingName, floorNum)` 全局唯一，重复返回 `409`。
+
+```json
+{
+  "id": null,
+  "buildingName": "双理楼",
+  "floorNum": 4,
+  "floorName": "四楼",
+  "mapFile": "Addressables/Indoor/shuangli_4F",
+  "mapWidth": 120.0,
+  "mapHeight": 60.0
+}
+```
+
+**响应** 同 4.4 单条 `FloorVO`。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `id` | long | 否 | 为空新增，非空修改 |
+| `buildingName` | string | 是 | 楼栋名称，≤50 字 |
+| `floorNum` | int | 是 | 楼层号，-5～99，同楼唯一 |
+| `floorName` | string | 是 | 楼层显示名，如「四楼」 |
+| `mapFile` | string | 否 | Addressables 地址，**可为空**：先建档后补模型 |
+| `mapWidth` / `mapHeight` | decimal | 否 | 地图尺寸（米），不传按 0 |
+
+**错误**：`400` 楼层号越界／名称为空；`403` 非管理员；`404` id 不存在；`409` 同楼同层号重复
+
 ### 4.5 查询信标台账
 
 `GET /beacon/list?floorId=2&includeDisabled=true` ｜ 需登录
@@ -680,6 +714,43 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
 
 **错误**：`403` 非管理员；`404` 信标不存在；`409` 该信标已处于停用状态
 
+### 4.8 批量导入课程目录（管理员）
+
+`POST /course/import` ｜ 需管理员
+
+按**课程代码 upsert**：代码已存在则更新名称／教师／学分，不存在则新增。整批一个事务，
+任一条非法（批内代码重复、教师不存在）整批回滚，不会出现「导了一半」。
+
+**请求**
+
+```json
+{
+  "courses": [
+    { "code": "SE101", "name": "软件工程综合设计", "teacherId": 2, "credit": 3.0 },
+    { "code": "SE102", "name": "数据库原理", "teacherId": null, "credit": 3.5 }
+  ]
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `code` | string | 是 | 课程代码，≤30 字，**全局唯一**，upsert 匹配键；服务端统一转大写去空格 |
+| `name` | string | 是 | 课程名称，≤100 字 |
+| `teacherId` | long | 否 | 授课教师（`t_user.id`）；**可为空**，先建目录后指派教师是常态 |
+| `credit` | decimal | 否 | 学分，0～99.9 |
+
+**响应**
+
+```json
+{
+  "code": 0,
+  "msg": "导入完成",
+  "data": { "total": 2, "inserted": 1, "updated": 1, "courseIds": [1, 4] }
+}
+```
+
+**错误**：`400` 列表为空／批内代码重复／教师不存在；`403` 非管理员
+
 ---
 
 ## 五、课表与教室状态接口（UC-5）
@@ -757,6 +828,49 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
 
 > 客户端可用 `minutesToStart <= 5` 触发「上课前 5 分钟提醒」弹窗。`unknown` 建议用灰色标签，不要渲染成绿色「空闲」，否则会误导学生去占座。
 
+### 5.3 维护排课（管理员，即教室状态维护）
+
+`POST /schedule/maintain` ｜ 需管理员
+
+教室状态不是一张状态表，而是由排课实时推导（见 5.2 判定规则），所以**维护教室可用状态的唯一入口就是维护排课**。
+
+`id` 为空新增，非空修改。写入前做两类冲突拦截，命中返回 `409`：
+
+1. 该学生在同一星期、同一教学周区间内已有时间重叠的课；
+2. 该教室在同一星期、同一教学周区间内已被其他课占用。
+
+**请求**
+
+```json
+{
+  "id": null,
+  "userId": 3,
+  "courseId": 1,
+  "poiId": 1,
+  "weekDay": 1,
+  "startTime": "08:00",
+  "endTime": "09:40",
+  "weekStart": 1,
+  "weekEnd": 18
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `id` | long | 否 | 为空新增，非空修改 |
+| `userId` | long | 是 | 课表所属用户（`t_user.id`） |
+| `courseId` | long | 是 | 课程（`t_course.id`） |
+| `poiId` | long | 是 | 上课教室，必须是**已生效**且 `category = classroom` 的 POI |
+| `weekDay` | int | 是 | 1 周一 … 7 周日 |
+| `startTime` / `endTime` | string | 是 | 同时接受 `08:00` 与 `08:00:00`，需满足 `endTime > startTime` |
+| `weekStart` / `weekEnd` | int | 否 | 教学周范围，默认 1 / 18，`weekEnd >= weekStart` |
+
+**响应** 同 5.1 单条 `ScheduleVO`。
+
+**错误**：`400` 时间倒挂／教学周倒挂／POI 不是教室／教室已停用；`403` 非管理员；`404` 用户、课程、教室或排课记录不存在；`409` 学生撞课或教室撞课
+
+> 并发说明：两类冲突判定与写入同处一个事务，但未加唯一索引兜底（时间段冲突无法用普通唯一键表达）。同一时刻多个管理员给同一教室排同一时段，理论上仍可能都通过，现场按「单人维护」使用。`tests`/`tools` 下另有并发回归脚本覆盖导航建单与结束。
+
 ---
 
 ## 六、其它
@@ -796,6 +910,9 @@ token 由登录接口返回，有效期 **24 小时**。缺失或过期返回 `4
 12. GET /beacon/list                查信标台账（管理员加 includeDisabled=true）
 13. POST /beacon/maintain           录 / 改信标（管理员）
 14. DELETE /beacon/{id}             停用信标（管理员）
+15. POST /floor/maintain            录 / 改楼层与地图资源（管理员）
+16. POST /course/import             批量导入课程目录（管理员）
+17. POST /schedule/maintain         维护排课 = 维护教室状态（管理员）
 ```
 
 ### 6.4 curl 快速验证

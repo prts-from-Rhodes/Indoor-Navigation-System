@@ -7,8 +7,8 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `API.md` | 人读版接口契约（v1.3 / 对应设计文档 v5 口径），联调直接看这份 |
-| `openapi.yaml` | OpenAPI 3.0.3（v1.3.0），可导入 Postman / Swagger UI 生成调试页 |
+| `API.md` | 人读版接口契约（v1.4 / 对应设计文档 v5 口径），联调直接看这份 |
+| `openapi.yaml` | OpenAPI 3.0.3（v1.4.0），可导入 Postman / Swagger UI 生成调试页 |
 
 ## 工具
 
@@ -16,6 +16,8 @@
 | --- | --- |
 | `../tools/calibrate_rssi.py` | RSSI 现场标定：距离-RSSI 实测数据线性回归出 `p0` / `n`，输出可直接粘贴进 `application.yml` 的配置。用法见脚本头注释 |
 | `../tools/concurrency_probe.py` | 并发安全回归：同一用户并发 `/nav/start`、同一 `navId` 并发 `/nav/finish`，断言两处均只成功 1 次、其余 409。`--base` 指定后端地址（默认 8080） |
+| `../tools/uc4_probe.py` | uc-4 写入侧回归：`/floor/maintain`、`/course/import`、`/schedule/maintain` 共 23 条断言（鉴权、边界、唯一性、撞课冲突、状态联动） |
+| `../tools/clean_uc4_probe.sql` | 清理 uc-4 探针数据（按 `ZZ探针楼` / `ZZ9xx` 标记删，不碰演示数据） |
 
 ## 需求与设计
 

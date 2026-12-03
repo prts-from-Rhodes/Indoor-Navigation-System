@@ -1,11 +1,14 @@
 package com.qst.campusnav.controller;
 
 import com.qst.campusnav.common.Result;
-import com.qst.campusnav.entity.Floor;
-import com.qst.campusnav.mapper.FloorMapper;
+import com.qst.campusnav.dto.FloorDTO;
+import com.qst.campusnav.service.FloorService;
 import com.qst.campusnav.vo.ApiVO;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,7 +25,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class FloorController {
 
-    private final FloorMapper floorMapper;
+    private final FloorService floorService;
 
     /**
      * 楼层列表，可按楼栋过滤。
@@ -31,19 +34,12 @@ public class FloorController {
      */
     @GetMapping("/list")
     public Result<List<ApiVO.FloorVO>> list(@RequestParam(required = false) String building) {
-        List<Floor> floors = floorMapper.selectByBuilding(building);
+        return Result.ok(floorService.list(building));
+    }
 
-        List<ApiVO.FloorVO> data = floors.stream()
-                .map(f -> ApiVO.FloorVO.builder()
-                        .id(f.getId())
-                        .buildingName(f.getBuildingName())
-                        .floorNum(f.getFloorNum())
-                        .floorName(f.getFloorName())
-                        .mapFile(f.getMapFile())
-                        .mapWidth(f.getMapWidth())
-                        .mapHeight(f.getMapHeight())
-                        .build())
-                .toList();
-        return Result.ok(data);
+    /** 管理员录入或维护楼层（含地图资源路径；id 为空新增，非空修改） */
+    @PostMapping("/maintain")
+    public Result<ApiVO.FloorVO> maintain(@Valid @RequestBody FloorDTO dto) {
+        return Result.ok("保存成功", floorService.maintain(dto));
     }
 }
