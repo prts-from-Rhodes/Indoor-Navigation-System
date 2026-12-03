@@ -32,7 +32,7 @@ public class AuthDTO {
         @Size(max = 50, message = "姓名过长")
         private String realName;
 
-        /** 1 学生 / 2 教师 / 3 管理员，默认学生 */
+        /** 2 学生 / 3 老师（1 管理员不开放自助注册） */
         @NotNull(message = "角色不能为空")
         private Integer role;
     }

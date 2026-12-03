@@ -15,6 +15,7 @@
 | 文件 | 说明 |
 | --- | --- |
 | `../tools/calibrate_rssi.py` | RSSI 现场标定：距离-RSSI 实测数据线性回归出 `p0` / `n`，输出可直接粘贴进 `application.yml` 的配置。用法见脚本头注释 |
+| `../tools/concurrency_probe.py` | 并发安全回归：同一用户并发 `/nav/start`、同一 `navId` 并发 `/nav/finish`，断言两处均只成功 1 次、其余 409。`--base` 指定后端地址（默认 8080） |
 
 ## 需求与设计
 

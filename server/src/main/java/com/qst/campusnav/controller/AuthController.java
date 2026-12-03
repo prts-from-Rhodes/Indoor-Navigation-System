@@ -30,7 +30,7 @@ public class AuthController {
     }
 
     /**
-     * 注册。role：1 学生 / 2 教师 / 3 管理员。
+     * 注册。role：2 学生 / 3 老师（1 管理员不开放自助注册）。
      */
     @PostMapping("/register")
     public Result<ApiVO.LoginVO> register(@Valid @RequestBody AuthDTO.RegisterReq req) {
