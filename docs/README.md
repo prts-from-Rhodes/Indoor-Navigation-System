@@ -7,8 +7,14 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `API.md` | 人读版接口契约（v1.1 / 对应设计文档 v5 口径），联调直接看这份 |
-| `openapi.yaml` | OpenAPI 3.0.3，可导入 Postman / Swagger UI 生成调试页 |
+| `API.md` | 人读版接口契约（v1.3 / 对应设计文档 v5 口径），联调直接看这份 |
+| `openapi.yaml` | OpenAPI 3.0.3（v1.3.0），可导入 Postman / Swagger UI 生成调试页 |
+
+## 工具
+
+| 文件 | 说明 |
+| --- | --- |
+| `../tools/calibrate_rssi.py` | RSSI 现场标定：距离-RSSI 实测数据线性回归出 `p0` / `n`，输出可直接粘贴进 `application.yml` 的配置。用法见脚本头注释 |
 
 ## 需求与设计
 

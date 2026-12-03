@@ -42,6 +42,12 @@ public class ApiVO {
         private BigDecimal z;
         /** 定位来源：ble 室内解算 / gps 室外 */
         private String source;
+        /**
+         * 本次解算使用的算法：trilateration（3 信标最小二乘）/
+         * trilateration_combo_weighted（≥4 信标 C(n,3) 组合加权）/
+         * weighted_centroid（退化兜底，1/d² 加权质心）
+         */
+        private String algorithm;
         private LocalDateTime timestamp;
         /** 参与解算的信标数量 */
         private Integer beaconCount;

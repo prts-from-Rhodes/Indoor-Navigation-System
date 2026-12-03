@@ -42,9 +42,15 @@ campusnav:
     header: Authorization
     prefix: "Bearer "
   # 室内定位：对数距离路径损耗模型参数（来自现场实测）
+  # 标定方法见 tools/calibrate_rssi.py（对齐 megagao/IndoorPos：距离分段采样 → 线性回归）
   locate:
     rssi-at-1m: -62.0
     path-loss-exponent: 2.3
+    # 终端离地高度（米），用于高度补偿 d_plane = √(d² - h²)；手持设备一般 1.0~1.4
+    device-height: 1.2
+    # RSSI 平滑：每个 MAC 保留最近 N 轮样本，排序后两端各去掉 trim-ratio 再取均值
+    smoothing-window: 5
+    smoothing-trim-ratio: 0.25
 
 logging:
   level:

@@ -124,10 +124,12 @@ public class NavService {
 
     /**
      * 上报信号并解算：解算结果写入缓存，供 /nav/location 拉取。
+     * <p>带 navId 解算：服务端对该会话内同一 MAC 的多轮 RSSI 做滑动窗口截尾平均
+     * （参考 megagao/IndoorPos 的 RSSI 预处理），降噪后再参与三边定位。</p>
      */
     public ApiVO.LocationVO reportBeacon(NavDTO.BeaconReportReq req) {
         NavRecord record = requireOwnedOngoing(req.getNavId());
-        ApiVO.LocationVO location = locateService.locate(req.getSignals());
+        ApiVO.LocationVO location = locateService.locate(record.getId(), req.getSignals());
         lastLocationCache.put(record.getId(), location);
         return location;
     }
@@ -165,6 +167,7 @@ public class NavService {
         }
 
         lastLocationCache.remove(record.getId());
+        locateService.clear(record.getId());
         log.info("导航完成 navId={} userId={} mileage={}", record.getId(), record.getUserId(), mileage);
 
         // 回读一次联表结果，避免再单独查两次 POI 名称
@@ -185,6 +188,7 @@ public class NavService {
         }
 
         lastLocationCache.remove(record.getId());
+        locateService.clear(record.getId());
         log.info("导航中断 navId={} userId={}", record.getId(), record.getUserId());
 
         return toHistoryVO(navRecordMapper.selectHistoryById(req.getNavId()), false);

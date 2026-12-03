@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: 校园室内外一体化导航系统 API
-  version: 1.2.0
+  version: 1.3.0
   description: |
     基于 Unity3D 的校园导航系统服务端接口。
 
@@ -165,9 +165,16 @@ paths:
       tags: [Nav]
       summary: 上报 BLE 信号并解算位置
       description: |
-        RSSI 转距离 `d = 10^((P1m - RSSI) / (10 * n))`，P1m=-62 dBm、n=2.3。
-        按楼层分组后取观测最多的楼层，做最小二乘三边定位；
-        有效信标少于 3 个时退化为最强信号信标位置。
+        算法实现对照开源项目 megagao/IndoorPos。流水线：
+        1) RSSI 预处理：按 navId 会话为每个 MAC 保留最近 5 轮样本，排序后两端各去 25% 取均值；
+        2) 测距 + 高度补偿：d = 10^((P1m - RSSI)/(10*n))，再 d_plane = √(d² - h²)，
+           h 为信标 z_pos 与终端离地高度（默认 1.2 m）之差；
+        3) 按 floorId 分组，取观测最多的楼层；
+        4) 三边定位：3 信标最小二乘解；≥4 信标枚举 C(n,3) 组合分别解算后按 1/Σd 加权平均；
+        5) 信标不足 3 个或全部组合共线时，退化为 1/d² 距离加权质心。
+        参数均在 application.yml 的 campusnav.locate 下可配置，P1m/n 可用
+        tools/calibrate_rssi.py 现场标定。
+        高频实时坐标不入库，仅缓存最近一次解算结果供 /nav/location 拉取。
       requestBody:
         required: true
         content:
@@ -954,6 +961,14 @@ components:
         source:
           type: string
           enum: [ble, gps]
+        algorithm:
+          type: string
+          description: |-
+            本次解算算法（对照 megagao/IndoorPos 实现）：
+            trilateration = 3 信标最小二乘三边定位；
+            trilateration_combo_weighted = ≥4 信标枚举 C(n,3) 组合后按 1/Σd 加权；
+            weighted_centroid = 信标不足 3 个或共线时的 1/d² 加权质心兜底。
+          enum: [trilateration, trilateration_combo_weighted, weighted_centroid]
         timestamp:
           type: string
           format: date-time
