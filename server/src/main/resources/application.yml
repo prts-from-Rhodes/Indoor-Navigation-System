@@ -32,7 +32,10 @@ mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # 用 SLF4J 通道输出 SQL，SQL 才会同时进控制台和 log/ 下的日志文件
+    # （StdOutImpl 直接写标准输出，logback 抓不到，文件里会缺 SQL）
+    # 若觉得 SQL 太吵，把 logging.level.com.qst.campusnav.mapper 设为 info 即可
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
   global-config:
     db-config:
       id-type: auto
@@ -56,5 +59,9 @@ campusnav:
     smoothing-trim-ratio: 0.25
 
 logging:
+  # 日志落盘根目录（相对 server/ 工作目录）。logback-spring.xml 按日期命名文件：
+  # log/campus-nav-2026-12-08.log，同一天的日志追加写入同一个文件
+  file:
+    path: log
   level:
     com.qst.campusnav: debug

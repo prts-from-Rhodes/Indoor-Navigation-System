@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  日志落盘配置。
+
+  产出（相对工作目录，从 server/ 启动即落在 server/log）：
+    log/
+    ├── campus-nav-2026-12-08.log
+    └── campus-nav-2026-12-09.log
+
+  说明：
+  1. 同一天的所有日志追加写入同一个文件，文件名带日期，便于按天检索。
+  2. 跨天由 TimeBasedRollingPolicy 自动切换到新文件，进程长期运行也不需要重启。
+  3. 不写死绝对路径，默认取 logging.file.path（未配置时用相对目录 log），
+     组员克隆到任意路径都能直接用。
+  4. 控制台输出保留，方便在 IDEA 里直接看。
+-->
+<configuration>
+
+    <springProperty scope="context" name="LOG_HOME" source="logging.file.path" defaultValue="log"/>
+
+    <property name="LOG_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{40} - %msg%n"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <!-- 一天一个文件：日期在扩展名前，Logback 按此判断跨天滚动 -->
+            <fileNamePattern>${LOG_HOME}/campus-nav-%d{yyyy-MM-dd}.log</fileNamePattern>
+            <!-- 保留 30 天，需要长期留存可调大或删除该项 -->
+            <maxHistory>30</maxHistory>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </root>
+
+</configuration>
