@@ -1,6 +1,5 @@
 package com.qst.campusnav.mapper;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.qst.campusnav.entity.Schedule;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -12,13 +11,13 @@ import java.util.List;
 /**
  * 排课数据访问。
  *
- * <p>SQL 写在 {@code resources/mapper/ScheduleMapper.xml}，接口只留方法签名。</p>
+ * <p>SQL 全部写在 {@code resources/mapper/ScheduleMapper.xml}，接口只留方法签名。</p>
  *
  * <p>教室状态判定需要两个集合：这些教室「今天的」排课、以及这些教室「是否曾排过课」。
  * 后者用于区分「今天没课（空闲）」与「从未排课（未知）」，是设计文档 C3 的口径。</p>
  */
 @Mapper
-public interface ScheduleMapper extends BaseMapper<Schedule> {
+public interface ScheduleMapper {
 
     /** 指定星期、指定教室集合的排课，按开始时间升序。 */
     List<Schedule> selectByPoiIdsAndWeekDay(@Param("poiIds") Collection<Long> poiIds,
@@ -56,4 +55,16 @@ public interface ScheduleMapper extends BaseMapper<Schedule> {
                                 @Param("weekStart") Integer weekStart,
                                 @Param("weekEnd") Integer weekEnd,
                                 @Param("excludeId") Long excludeId);
+
+    /** 某用户的全部排课，按星期与开始时间排序（个人课表）。 */
+    List<Schedule> selectByUserId(@Param("userId") Long userId);
+
+    /** 按主键取排课。 */
+    Schedule selectById(@Param("id") Long id);
+
+    /** 新增排课，回填自增主键。 */
+    int insert(Schedule schedule);
+
+    /** 按主键更新非空字段。 */
+    int updateById(Schedule schedule);
 }

@@ -10,10 +10,23 @@
 <mapper namespace="com.qst.campusnav.mapper.PoiMapper">
 
     <!--
+      poi_name / poi_type / x_pos / y_pos / z_pos 与属性名一一对应，显式声明便于核对：
+      接口坐标口径是 x 东、y 高、z 北，而库里的 y_pos 是北向、z_pos 才是高度，两者是错位的。
+    -->
+    <resultMap id="BaseResultMap" type="com.qst.campusnav.entity.Poi" autoMapping="true">
+        <id column="id" property="id"/>
+        <result column="poi_name" property="poiName"/>
+        <result column="poi_type" property="poiType"/>
+        <result column="x_pos" property="xPos"/>
+        <result column="y_pos" property="yPos"/>
+        <result column="z_pos" property="zPos"/>
+    </resultMap>
+
+    <!--
       条件查询：楼层、类型、是否包含已停用。
       默认只返回生效项（audit_status = 3）；管理员传 includeDisabled = true 才可见停用项。
     -->
-    <select id="selectByCondition" resultType="com.qst.campusnav.entity.Poi">
+    <select id="selectByCondition" resultMap="BaseResultMap">
         SELECT * FROM t_poi
         <where>
             <if test="floorId != null">
@@ -30,7 +43,7 @@
     </select>
 
     <!-- 查某楼层下生效的指定类型 POI，用于教室状态判定（poi_type = classroom）。 -->
-    <select id="selectEffectiveByFloorAndType" resultType="com.qst.campusnav.entity.Poi">
+    <select id="selectEffectiveByFloorAndType" resultMap="BaseResultMap">
         SELECT * FROM t_poi
          WHERE floor_id = #{floorId}
            AND poi_type = #{poiType}
@@ -46,6 +59,72 @@
         UPDATE t_poi SET audit_status = 0
          WHERE id = #{id}
            AND audit_status = 3
+    </update>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT * FROM t_poi WHERE id = #{id}
+    </select>
+
+    <select id="selectByIds" resultMap="BaseResultMap">
+        SELECT * FROM t_poi WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!-- 同楼层内生效 POI 的重名计数；excludeId 用于修改时排除自身。 -->
+    <select id="countByNameInFloor" resultType="long">
+        SELECT COUNT(1) FROM t_poi
+         WHERE floor_id = #{floorId}
+           AND poi_name = #{poiName}
+           AND audit_status = 3
+        <if test="excludeId != null">
+            AND id != #{excludeId}
+        </if>
+    </select>
+
+    <!-- 新增 POI：audit_status 与 created_at 有数据库默认值，未赋值时走默认。 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_poi
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="poiName != null">poi_name,</if>
+            <if test="poiType != null">poi_type,</if>
+            <if test="floorId != null">floor_id,</if>
+            <if test="xPos != null">x_pos,</if>
+            <if test="yPos != null">y_pos,</if>
+            <if test="zPos != null">z_pos,</if>
+            <if test="uploaderId != null">uploader_id,</if>
+            <if test="auditStatus != null">audit_status,</if>
+            <if test="description != null">description,</if>
+            <if test="createdAt != null">created_at,</if>
+        </trim>
+        <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            <if test="poiName != null">#{poiName},</if>
+            <if test="poiType != null">#{poiType},</if>
+            <if test="floorId != null">#{floorId},</if>
+            <if test="xPos != null">#{xPos},</if>
+            <if test="yPos != null">#{yPos},</if>
+            <if test="zPos != null">#{zPos},</if>
+            <if test="uploaderId != null">#{uploaderId},</if>
+            <if test="auditStatus != null">#{auditStatus},</if>
+            <if test="description != null">#{description},</if>
+            <if test="createdAt != null">#{createdAt},</if>
+        </trim>
+    </insert>
+
+    <update id="updateById">
+        UPDATE t_poi
+        <set>
+            <if test="poiName != null">poi_name = #{poiName},</if>
+            <if test="poiType != null">poi_type = #{poiType},</if>
+            <if test="floorId != null">floor_id = #{floorId},</if>
+            <if test="xPos != null">x_pos = #{xPos},</if>
+            <if test="yPos != null">y_pos = #{yPos},</if>
+            <if test="zPos != null">z_pos = #{zPos},</if>
+            <if test="uploaderId != null">uploader_id = #{uploaderId},</if>
+            <if test="auditStatus != null">audit_status = #{auditStatus},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="createdAt != null">created_at = #{createdAt},</if>
+        </set>
+        WHERE id = #{id}
     </update>
 
 </mapper>

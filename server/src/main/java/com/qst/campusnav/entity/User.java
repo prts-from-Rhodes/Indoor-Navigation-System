@@ -1,9 +1,5 @@
 package com.qst.campusnav.entity;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 
@@ -15,10 +11,8 @@ import java.time.LocalDateTime;
  * 避免前端字段名被表结构牵着走。</p>
  */
 @Data
-@TableName("t_user")
 public class User {
 
-    @TableId(type = IdType.AUTO)
     private Long id;
 
     private String username;
@@ -30,7 +24,6 @@ public class User {
     private String realName;
 
     /** 1 管理员 / 2 学生 / 3 老师 */
-    @TableField("role_type")
     private Integer roleType;
 
     private LocalDateTime createdAt;

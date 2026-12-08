@@ -9,8 +9,13 @@
 -->
 <mapper namespace="com.qst.campusnav.mapper.ScheduleMapper">
 
+    <!-- 排课表的列名与属性名同构（week_day ↔ weekDay），autoMapping 即可。 -->
+    <resultMap id="BaseResultMap" type="com.qst.campusnav.entity.Schedule" autoMapping="true">
+        <id column="id" property="id"/>
+    </resultMap>
+
     <!-- 指定星期、指定教室集合的排课，按开始时间升序。 -->
-    <select id="selectByPoiIdsAndWeekDay" resultType="com.qst.campusnav.entity.Schedule">
+    <select id="selectByPoiIdsAndWeekDay" resultMap="BaseResultMap">
         SELECT * FROM t_schedule
          WHERE week_day = #{weekDay}
            AND poi_id IN
@@ -67,5 +72,59 @@
             AND id != #{excludeId}
         </if>
     </select>
+
+    <!-- 个人课表：按星期、开始时间排序。原实现用 Wrapper 拼条件，改为具名语句。 -->
+    <select id="selectByUserId" resultMap="BaseResultMap">
+        SELECT * FROM t_schedule
+         WHERE user_id = #{userId}
+         ORDER BY week_day ASC, start_time ASC
+    </select>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT * FROM t_schedule WHERE id = #{id}
+    </select>
+
+    <!-- 新增排课：week_start / week_end 有默认值 1 / 18。 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_schedule
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="userId != null">user_id,</if>
+            <if test="courseId != null">course_id,</if>
+            <if test="poiId != null">poi_id,</if>
+            <if test="weekDay != null">week_day,</if>
+            <if test="startTime != null">start_time,</if>
+            <if test="endTime != null">end_time,</if>
+            <if test="weekStart != null">week_start,</if>
+            <if test="weekEnd != null">week_end,</if>
+            <if test="createdAt != null">created_at,</if>
+        </trim>
+        <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            <if test="userId != null">#{userId},</if>
+            <if test="courseId != null">#{courseId},</if>
+            <if test="poiId != null">#{poiId},</if>
+            <if test="weekDay != null">#{weekDay},</if>
+            <if test="startTime != null">#{startTime},</if>
+            <if test="endTime != null">#{endTime},</if>
+            <if test="weekStart != null">#{weekStart},</if>
+            <if test="weekEnd != null">#{weekEnd},</if>
+            <if test="createdAt != null">#{createdAt},</if>
+        </trim>
+    </insert>
+
+    <update id="updateById">
+        UPDATE t_schedule
+        <set>
+            <if test="userId != null">user_id = #{userId},</if>
+            <if test="courseId != null">course_id = #{courseId},</if>
+            <if test="poiId != null">poi_id = #{poiId},</if>
+            <if test="weekDay != null">week_day = #{weekDay},</if>
+            <if test="startTime != null">start_time = #{startTime},</if>
+            <if test="endTime != null">end_time = #{endTime},</if>
+            <if test="weekStart != null">week_start = #{weekStart},</if>
+            <if test="weekEnd != null">week_end = #{weekEnd},</if>
+            <if test="createdAt != null">created_at = #{createdAt},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
 
 </mapper>

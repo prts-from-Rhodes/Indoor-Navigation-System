@@ -1,9 +1,7 @@
 package com.qst.campusnav.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.qst.campusnav.common.BusinessException;
 import com.qst.campusnav.dto.NavDTO;
 import com.qst.campusnav.entity.NavRecord;
@@ -201,21 +199,26 @@ public class NavService {
      */
     public ApiVO.PageVO<ApiVO.NavHistoryVO> history(long page, long size, Boolean withTrack) {
         Long userId = UserContext.userId();
+        // 分页参数在 Service 侧收敛：页码从 1 起，单页上限 200（与原分页插件 maxLimit 一致）
+        long current = Math.max(1, page);
+        long pageSize = Math.min(Math.max(1, size), 200);
+        long offset = (current - 1) * pageSize;
+
+        long total = navRecordMapper.countHistory(userId);
         // 一次联表取回整页记录（含起终点名称），不再逐条回查 POI
-        Page<NavHistoryRow> p = new Page<>(page, size);
-        Page<NavHistoryRow> result = navRecordMapper.selectHistoryPage(p, userId);
+        List<NavHistoryRow> rows = navRecordMapper.selectHistoryPage(userId, offset, pageSize);
 
         boolean full = Boolean.TRUE.equals(withTrack);
         List<ApiVO.NavHistoryVO> records = new ArrayList<>();
-        for (NavHistoryRow r : result.getRecords()) {
+        for (NavHistoryRow r : rows) {
             records.add(toHistoryVO(r, full));
         }
 
         return ApiVO.PageVO.<ApiVO.NavHistoryVO>builder()
                 .records(records)
-                .total(result.getTotal())
-                .page(result.getCurrent())
-                .size(result.getSize())
+                .total(total)
+                .page(current)
+                .size(pageSize)
                 .build();
     }
 

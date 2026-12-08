@@ -1,19 +1,19 @@
 package com.qst.campusnav.mapper;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.qst.campusnav.entity.Floor;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
  * 楼层数据访问。
  *
- * <p>SQL 写在 {@code resources/mapper/FloorMapper.xml}，接口只留方法签名。</p>
+ * <p>SQL 全部写在 {@code resources/mapper/FloorMapper.xml}，接口只留方法签名。</p>
  */
 @Mapper
-public interface FloorMapper extends BaseMapper<Floor> {
+public interface FloorMapper {
 
     /**
      * 按楼宇名称查楼层；building 为空时返回全部。
@@ -29,4 +29,16 @@ public interface FloorMapper extends BaseMapper<Floor> {
     long countByBuildingAndFloor(@Param("building") String building,
                                  @Param("floorNum") Integer floorNum,
                                  @Param("excludeId") Long excludeId);
+
+    /** 按主键取楼层。 */
+    Floor selectById(@Param("id") Long id);
+
+    /** 按主键集合批量取楼层，POI / 课表装配时一次取回楼栋名。 */
+    List<Floor> selectByIds(@Param("ids") Collection<Long> ids);
+
+    /** 新增楼层，回填自增主键。 */
+    int insert(Floor floor);
+
+    /** 按主键更新非空字段。 */
+    int updateById(Floor floor);
 }

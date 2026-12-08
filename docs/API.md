@@ -1,8 +1,13 @@
 # 校园室内外一体化导航系统 · 接口文档
 
-> 版本 v1.4 ｜ 维护：彭程（后端）｜ 对应工程 `server/`（Spring Boot 3.4 + MyBatis-Plus + MySQL 8）
+> 版本 v1.5 ｜ 维护：彭程（后端）｜ 对应工程 `server/`（Spring Boot 4.1 + MyBatis + MySQL 8）
 >
 > 本文档是前后端联调的唯一契约来源。字段变更须同步修改本文档与 `server/` 代码，并在群里通知。
+>
+> v1.5 变更（持久层与运行时升级）：Spring Boot 3.4 → 4.1，持久层由 MyBatis-Plus 换成原生 MyBatis
+> （去掉 BaseMapper / Wrapper / 分页插件，全部 SQL 手写在 `resources/mapper/*.xml`）。
+> **对外接口契约不变**，路径、字段、错误码均与 v1.4 一致；仅时间字段的解析放宽：
+> `time` 现在同时接受 `HH:mm` 与 `HH:mm:ss`，避免课表导入传 `08:00` 被判 500。
 >
 > v1.4 变更（补齐 UC-4 管理地图写入侧）：新增 `/floor/maintain`（楼层与地图资源维护）、
 > `/course/import`（课程目录批量导入，按课程代码 upsert）、`/schedule/maintain`（排课维护，

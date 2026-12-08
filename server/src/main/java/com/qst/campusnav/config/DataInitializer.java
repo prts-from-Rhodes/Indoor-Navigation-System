@@ -49,8 +49,8 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        Long userCount = userMapper.selectCount(null);
-        if (userCount != null && userCount > 0) {
+        long userCount = userMapper.countAll();
+        if (userCount > 0) {
             log.info("检测到已有 {} 个用户，跳过演示数据初始化", userCount);
             return;
         }

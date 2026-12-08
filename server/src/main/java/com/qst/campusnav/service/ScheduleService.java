@@ -1,6 +1,5 @@
 package com.qst.campusnav.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.qst.campusnav.common.BusinessException;
 import com.qst.campusnav.dto.ScheduleDTO;
 import com.qst.campusnav.entity.Course;
@@ -131,10 +130,8 @@ public class ScheduleService {
      */
     public List<ApiVO.ScheduleVO> list() {
         Long userId = UserContext.userId();
-        List<Schedule> schedules = scheduleMapper.selectList(new LambdaQueryWrapper<Schedule>()
-                .eq(Schedule::getUserId, userId)
-                .orderByAsc(Schedule::getWeekDay)
-                .orderByAsc(Schedule::getStartTime));
+        // 条件固定（按用户、按星期与开始时间排序），下沉为 Mapper 的具名语句
+        List<Schedule> schedules = scheduleMapper.selectByUserId(userId);
 
         return toScheduleVO(schedules);
     }

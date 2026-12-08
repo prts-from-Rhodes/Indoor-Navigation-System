@@ -1,6 +1,5 @@
 package com.qst.campusnav.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.qst.campusnav.common.BusinessException;
 import com.qst.campusnav.dto.AuthDTO;
 import com.qst.campusnav.entity.User;

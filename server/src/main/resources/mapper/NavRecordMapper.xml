@@ -4,12 +4,23 @@
 
 <!--
   导航记录数据访问。
-  除通用 CRUD 外，这里下沉了三类带业务语义的语句：
+  除通用查询外，这里下沉了三类带业务语义的语句：
     1. 联表查询：历史列表需要起终点名称，一次 JOIN 取回，避免逐条回查 POI（N+1）；
     2. 条件更新：状态迁移必须由 WHERE status = 1 裁决，影响行数为 0 即说明已被并发请求抢先迁移；
-    3. 计数：判断用户是否已有进行中的导航。
+    3. 计数：判断用户是否已有进行中的导航、以及历史分页总数。
+  注意 ongoing_user 是数据库生成列，任何 INSERT / UPDATE 都不应写它。
 -->
 <mapper namespace="com.qst.campusnav.mapper.NavRecordMapper">
+
+    <!--
+      total_distance / track_points 与 totalDistance / trackPoints 对应；
+      其余列名（user_id、start_poi_id 等）由下划线转驼峰自动映射。
+    -->
+    <resultMap id="BaseResultMap" type="com.qst.campusnav.entity.NavRecord" autoMapping="true">
+        <id column="id" property="id"/>
+        <result column="total_distance" property="totalDistance"/>
+        <result column="track_points" property="trackPoints"/>
+    </resultMap>
 
     <!-- 历史列表与详情共用的列清单，避免两处手写不一致 -->
     <sql id="historyColumns">
@@ -28,9 +39,8 @@
 
     <!--
       分页查询某用户的历史记录，并联表带出起点与终点名称。
-      旧实现在 Service 里对每条记录调用两次 selectById 取名字，10 条记录即 20 次额外查询；
-      改为一次 JOIN 后，整页固定 2 次 SQL（count + 数据）。
-      分页由 MyBatis-Plus 的 PaginationInnerInterceptor 改写 SQL，XML 里不用写 LIMIT。
+      分页不再依赖插件改写 SQL：offset/size 由 Service 算好传入，这里显式 LIMIT，
+      总数由 countHistory 单独查询，两者条件保持一致。
     -->
     <select id="selectHistoryPage" resultType="com.qst.campusnav.vo.NavHistoryRow">
         SELECT
@@ -40,6 +50,12 @@
           LEFT JOIN t_poi ep ON ep.id = r.end_poi_id
          WHERE r.user_id = #{userId}
          ORDER BY r.start_time DESC, r.id DESC
+         LIMIT #{offset}, #{size}
+    </select>
+
+    <!-- 历史记录总数，条件与上面的分页语句严格一致，否则页码会错位。 -->
+    <select id="countHistory" resultType="long">
+        SELECT COUNT(1) FROM t_nav_record WHERE user_id = #{userId}
     </select>
 
     <!-- 单条详情，同样联表带出名称。 -->
@@ -58,6 +74,44 @@
          WHERE user_id = #{userId}
            AND status = 1
     </select>
+
+    <!-- 按主键取记录（判断状态、取起点坐标用）。 -->
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT * FROM t_nav_record WHERE id = #{id}
+    </select>
+
+    <!--
+      新增导航记录：start_time / status 由 Service 赋值，end_time / 里程 / 轨迹在终态才写，
+      因此用动态列，未赋值的一律落数据库默认值（含 NULL）。
+      主键回填后 Service 直接拿 record.getId() 返回给前端。
+    -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_nav_record
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="userId != null">user_id,</if>
+            <if test="startPoiId != null">start_poi_id,</if>
+            <if test="endPoiId != null">end_poi_id,</if>
+            <if test="startX != null">start_x,</if>
+            <if test="startZ != null">start_z,</if>
+            <if test="startTime != null">start_time,</if>
+            <if test="endTime != null">end_time,</if>
+            <if test="status != null">status,</if>
+            <if test="totalDistance != null">total_distance,</if>
+            <if test="trackPoints != null">track_points,</if>
+        </trim>
+        <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            <if test="userId != null">#{userId},</if>
+            <if test="startPoiId != null">#{startPoiId},</if>
+            <if test="endPoiId != null">#{endPoiId},</if>
+            <if test="startX != null">#{startX},</if>
+            <if test="startZ != null">#{startZ},</if>
+            <if test="startTime != null">#{startTime},</if>
+            <if test="endTime != null">#{endTime},</if>
+            <if test="status != null">#{status},</if>
+            <if test="totalDistance != null">#{totalDistance},</if>
+            <if test="trackPoints != null">#{trackPoints},</if>
+        </trim>
+    </insert>
 
     <!--
       正常完成：仅当记录仍处于进行中时迁移到已完成，并一次性写入里程与轨迹。

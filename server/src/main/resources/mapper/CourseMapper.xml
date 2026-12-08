@@ -5,8 +5,13 @@
 <!-- 课程数据访问。 -->
 <mapper namespace="com.qst.campusnav.mapper.CourseMapper">
 
+    <!-- 课程表的列名与属性名完全同构，自动下划线转驼峰即可，无需显式逐列声明。 -->
+    <resultMap id="BaseResultMap" type="com.qst.campusnav.entity.Course" autoMapping="true">
+        <id column="id" property="id"/>
+    </resultMap>
+
     <!-- 按 id 集合批量取课程，供课表/教室状态一次性装配课程与教师信息，避免逐条回查。 -->
-    <select id="selectCoursesByIds" resultType="com.qst.campusnav.entity.Course">
+    <select id="selectCoursesByIds" resultMap="BaseResultMap">
         SELECT * FROM t_course
          WHERE id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">
@@ -15,8 +20,41 @@
     </select>
 
     <!-- 按课程代码查（uk_course_code 唯一），课程导入时作为 upsert 的匹配键。 -->
-    <select id="selectByCode" resultType="com.qst.campusnav.entity.Course">
+    <select id="selectByCode" resultMap="BaseResultMap">
         SELECT * FROM t_course WHERE code = #{code}
     </select>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT * FROM t_course WHERE id = #{id}
+    </select>
+
+    <!-- 新增课程：teacher_id 与 credit 可为空，动态列让 null 落成数据库默认值。 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_course
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="code != null">code,</if>
+            <if test="name != null">name,</if>
+            <if test="teacherId != null">teacher_id,</if>
+            <if test="credit != null">credit,</if>
+        </trim>
+        <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            <if test="code != null">#{code},</if>
+            <if test="name != null">#{name},</if>
+            <if test="teacherId != null">#{teacherId},</if>
+            <if test="credit != null">#{credit},</if>
+        </trim>
+    </insert>
+
+    <!-- 按主键更新非空字段（课程导入的 upsert 分支）。 -->
+    <update id="updateById">
+        UPDATE t_course
+        <set>
+            <if test="code != null">code = #{code},</if>
+            <if test="name != null">name = #{name},</if>
+            <if test="teacherId != null">teacher_id = #{teacherId},</if>
+            <if test="credit != null">credit = #{credit},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
 
 </mapper>

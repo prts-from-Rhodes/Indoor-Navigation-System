@@ -6,10 +6,20 @@
 <mapper namespace="com.qst.campusnav.mapper.FloorMapper">
 
     <!--
+      building_name / floor_num 与 buildingName / floorNum 虽然能被下划线转驼峰命中，
+      仍显式写出，避免以后换命名策略时静默失效。
+    -->
+    <resultMap id="BaseResultMap" type="com.qst.campusnav.entity.Floor" autoMapping="true">
+        <id column="id" property="id"/>
+        <result column="building_name" property="buildingName"/>
+        <result column="floor_num" property="floorNum"/>
+    </resultMap>
+
+    <!--
       按楼宇名称查楼层；building 为空时返回全部。
       排序按「楼宇 → 楼层号」，保证客户端楼层选择列表的顺序稳定。
     -->
-    <select id="selectByBuilding" resultType="com.qst.campusnav.entity.Floor">
+    <select id="selectByBuilding" resultMap="BaseResultMap">
         SELECT * FROM t_floor
         <where>
             <if test="building != null and building != ''">
@@ -31,5 +41,51 @@
             AND id != #{excludeId}
         </if>
     </select>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT * FROM t_floor WHERE id = #{id}
+    </select>
+
+    <select id="selectByIds" resultMap="BaseResultMap">
+        SELECT * FROM t_floor WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!-- 新增楼层：map_file 允许为空（先建档后补模型），map_width/height 有默认值。 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_floor
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="buildingName != null">building_name,</if>
+            <if test="floorNum != null">floor_num,</if>
+            <if test="floorName != null">floor_name,</if>
+            <if test="mapFile != null">map_file,</if>
+            <if test="mapWidth != null">map_width,</if>
+            <if test="mapHeight != null">map_height,</if>
+            <if test="createdAt != null">created_at,</if>
+        </trim>
+        <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            <if test="buildingName != null">#{buildingName},</if>
+            <if test="floorNum != null">#{floorNum},</if>
+            <if test="floorName != null">#{floorName},</if>
+            <if test="mapFile != null">#{mapFile},</if>
+            <if test="mapWidth != null">#{mapWidth},</if>
+            <if test="mapHeight != null">#{mapHeight},</if>
+            <if test="createdAt != null">#{createdAt},</if>
+        </trim>
+    </insert>
+
+    <update id="updateById">
+        UPDATE t_floor
+        <set>
+            <if test="buildingName != null">building_name = #{buildingName},</if>
+            <if test="floorNum != null">floor_num = #{floorNum},</if>
+            <if test="floorName != null">floor_name = #{floorName},</if>
+            <if test="mapFile != null">map_file = #{mapFile},</if>
+            <if test="mapWidth != null">map_width = #{mapWidth},</if>
+            <if test="mapHeight != null">map_height = #{mapHeight},</if>
+            <if test="createdAt != null">created_at = #{createdAt},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
 
 </mapper>

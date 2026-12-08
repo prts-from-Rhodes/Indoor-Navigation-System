@@ -26,19 +26,17 @@ spring:
     # 保留 null 字段，保证响应结构稳定（Unity 侧按固定字段解析更省事）
     default-property-inclusion: always
 
-mybatis-plus:
-  # 具名 Mapper 方法对应的 SQL 统一放在 resources/mapper/*.xml，
-  # 接口里只留方法签名（改 SQL 不用重编译 Java）
+mybatis:
+  # SQL 全部手写在 resources/mapper/*.xml，接口里只留方法签名（改 SQL 不用重编译 Java）
   mapper-locations: classpath*:/mapper/**/*.xml
   configuration:
+    # 列名下划线转属性驼峰（role_type → roleType），
+    # 需要特殊映射的少数列由各 Mapper 的 resultMap 显式声明
     map-underscore-to-camel-case: true
     # 用 SLF4J 通道输出 SQL，SQL 才会同时进控制台和 log/ 下的日志文件
     # （StdOutImpl 直接写标准输出，logback 抓不到，文件里会缺 SQL）
     # 若觉得 SQL 太吵，把 logging.level.com.qst.campusnav.mapper 设为 info 即可
     log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
-  global-config:
-    db-config:
-      id-type: auto
 
 # JWT 配置
 campusnav:

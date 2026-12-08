@@ -4,12 +4,22 @@
 
 <!--
   用户数据访问。
-  登录与注册查重的条件固定且高频，下沉为具名方法，避免在 Service 里重复拼 QueryWrapper。
+  登录与注册查重的条件固定且高频，下沉为具名方法，避免在 Service 里重复拼条件。
 -->
 <mapper namespace="com.qst.campusnav.mapper.UserMapper">
 
+    <!--
+      字段映射：列名 role_type 与属性 roleType 由 map-underscore-to-camel-case 自动对应，
+      这里仍显式声明，便于一眼看出「库字段 ↔ 对象属性」的对应关系。
+      autoMapping=true 让未列出的列继续走自动映射，避免新增列时漏映射。
+    -->
+    <resultMap id="BaseResultMap" type="com.qst.campusnav.entity.User" autoMapping="true">
+        <id column="id" property="id"/>
+        <result column="role_type" property="roleType"/>
+    </resultMap>
+
     <!-- 按用户名取用户（登录用）。username 上有唯一索引，最多一条。 -->
-    <select id="selectByUsername" resultType="com.qst.campusnav.entity.User">
+    <select id="selectByUsername" resultMap="BaseResultMap">
         SELECT * FROM t_user WHERE username = #{username} LIMIT 1
     </select>
 
@@ -17,5 +27,51 @@
     <select id="countByUsername" resultType="long">
         SELECT COUNT(1) FROM t_user WHERE username = #{username}
     </select>
+
+    <!-- 全表用户数，仅用于启动时判断演示数据是否已初始化。 -->
+    <select id="countAll" resultType="long">
+        SELECT COUNT(1) FROM t_user
+    </select>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT * FROM t_user WHERE id = #{id}
+    </select>
+
+    <select id="selectByIds" resultMap="BaseResultMap">
+        SELECT * FROM t_user WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!-- 新增用户：动态列，未赋值的字段留给数据库默认值（created_at）。 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_user
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="username != null">username,</if>
+            <if test="password != null">password,</if>
+            <if test="realName != null">real_name,</if>
+            <if test="roleType != null">role_type,</if>
+            <if test="createdAt != null">created_at,</if>
+        </trim>
+        <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            <if test="username != null">#{username},</if>
+            <if test="password != null">#{password},</if>
+            <if test="realName != null">#{realName},</if>
+            <if test="roleType != null">#{roleType},</if>
+            <if test="createdAt != null">#{createdAt},</if>
+        </trim>
+    </insert>
+
+    <!-- 按主键更新非空字段。 -->
+    <update id="updateById">
+        UPDATE t_user
+        <set>
+            <if test="username != null">username = #{username},</if>
+            <if test="password != null">password = #{password},</if>
+            <if test="realName != null">real_name = #{realName},</if>
+            <if test="roleType != null">role_type = #{roleType},</if>
+            <if test="createdAt != null">created_at = #{createdAt},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
 
 </mapper>

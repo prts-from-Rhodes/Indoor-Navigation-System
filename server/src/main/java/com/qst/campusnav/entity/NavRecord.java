@@ -1,9 +1,5 @@
 package com.qst.campusnav.entity;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -15,10 +11,8 @@ import java.time.LocalDateTime;
  * 轨迹与里程只在正常完成时一次性写入，进行中与中断均为空。</p>
  */
 @Data
-@TableName("t_nav_record")
 public class NavRecord {
 
-    @TableId(type = IdType.AUTO)
     private Long id;
 
     private Long userId;
@@ -38,10 +32,8 @@ public class NavRecord {
     private Integer status;
 
     /** 总里程（米），与轨迹同批写入 */
-    @TableField("total_distance")
     private BigDecimal totalDistance;
 
     /** 轨迹点 JSON，终态一次性写入 */
-    @TableField("track_points")
     private String trackPoints;
 }

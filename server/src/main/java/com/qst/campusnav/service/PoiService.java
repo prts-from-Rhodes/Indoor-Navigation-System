@@ -1,6 +1,5 @@
 package com.qst.campusnav.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.qst.campusnav.common.BusinessException;
 import com.qst.campusnav.dto.PoiDTO;
 import com.qst.campusnav.entity.Floor;
@@ -60,16 +59,9 @@ public class PoiService {
             throw BusinessException.notFound("楼层不存在：" + dto.getFloorId());
         }
 
-        // 同楼层内名称不允许重复（只与生效中的 POI 比较）
-        LambdaQueryWrapper<Poi> dupWrapper = new LambdaQueryWrapper<Poi>()
-                .eq(Poi::getFloorId, dto.getFloorId())
-                .eq(Poi::getPoiName, dto.getName())
-                .eq(Poi::getAuditStatus, Poi.AUDIT_EFFECTIVE);
-        if (dto.getId() != null) {
-            dupWrapper.ne(Poi::getId, dto.getId());
-        }
-        Long dup = poiMapper.selectCount(dupWrapper);
-        if (dup != null && dup > 0) {
+        // 同楼层内名称不允许重复（只与生效中的 POI 比较），条件下沉到 Mapper 的具名语句
+        long dup = poiMapper.countByNameInFloor(dto.getFloorId(), dto.getName(), dto.getId());
+        if (dup > 0) {
             throw BusinessException.conflict("该楼层下已存在同名 POI：" + dto.getName());
         }
 

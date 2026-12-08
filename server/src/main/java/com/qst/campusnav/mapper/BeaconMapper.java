@@ -1,6 +1,5 @@
 package com.qst.campusnav.mapper;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.qst.campusnav.entity.Beacon;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -11,14 +10,14 @@ import java.util.List;
 /**
  * 信标数据访问。
  *
- * <p><b>SQL 写在 {@code resources/mapper/BeaconMapper.xml}</b>，接口只留方法签名。
- * 改 SQL 不用重编译 Java，热部署下改完 XML 直接生效，也便于在 IDE 里格式化与看执行计划。</p>
+ * <p><b>SQL 全部写在 {@code resources/mapper/BeaconMapper.xml}</b>，接口只留方法签名。
+ * 改 SQL 不用重编译 Java，也便于在 IDE 里格式化与看执行计划。</p>
  *
  * <p>信标不设物理删除（设计文档 B4 同口径）：停用即 {@code status = 0}，
  * 停用后退出定位解算，但现场台账仍可追溯。</p>
  */
 @Mapper
-public interface BeaconMapper extends BaseMapper<Beacon> {
+public interface BeaconMapper {
 
     /**
      * 按 MAC 批量取已启用信标（定位解算的第一步：把客户端上报的 MAC 匹配到信标台账）。
@@ -56,4 +55,13 @@ public interface BeaconMapper extends BaseMapper<Beacon> {
      * @return 影响行数；0 表示不存在或已停用
      */
     int disableById(@Param("id") Long id);
+
+    /** 按主键取信标（含停用项，台账维护需要回显）。 */
+    Beacon selectById(@Param("id") Long id);
+
+    /** 新增信标，回填自增主键。 */
+    int insert(Beacon beacon);
+
+    /** 按主键更新非空字段。 */
+    int updateById(Beacon beacon);
 }

@@ -1,8 +1,5 @@
 package com.qst.campusnav.entity;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -12,10 +9,8 @@ import java.time.LocalTime;
  * 排课 / 课表条目（t_schedule）。一条记录 = 某人某天某时段在某教室上某门课。
  */
 @Data
-@TableName("t_schedule")
 public class Schedule {
 
-    @TableId(type = IdType.AUTO)
     private Long id;
 
     /** 课表所属用户 */
