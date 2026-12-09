@@ -87,7 +87,10 @@ public class LocateService {
     private final Map<Long, SmoothingState> smoothingStates = new ConcurrentHashMap<>();
 
     private static final class SmoothingState {
+        /** 信号层：mac → 最近 N 轮 RSSI */
         final Map<String, ArrayDeque<Double>> samples = new ConcurrentHashMap<>();
+        /** 坐标层：最近 N 次解算的平面坐标 {东, 北} */
+        final ArrayDeque<double[]> positions = new ArrayDeque<>();
         volatile LocalDateTime lastTouch = LocalDateTime.now();
     }
 
@@ -179,26 +182,39 @@ public class LocateService {
         group.sort(Comparator.comparingDouble(o -> o.distance));
         Long floorId = group.get(0).beacon.getFloorId();
 
+        // 红线（联调手册 4.3）：有效信标少于 3 个时二维平面无唯一解，
+        // 必须显式报「精度不足」，不能用加权质心凑一个看起来合理的坐标。
+        // 早先的实现会返回 weighted_centroid，客户端无法区分「真解」和「猜的」，
+        // 属于静默失真，这里改为直接拒绝。
+        if (group.size() < 3) {
+            throw BusinessException.badRequest(
+                    "有效信标 " + group.size() + " 个，少于 3 个，定位精度不足，请靠近信标后重试");
+        }
+
         double[] xz;
         String algorithm;
-        if (group.size() >= 3) {
-            xz = weightedTrilateration(group);
-            algorithm = group.size() >= 4 ? "trilateration_combo_weighted" : "trilateration";
-        } else {
-            xz = null;
-            algorithm = null;
-        }
+        xz = weightedTrilateration(group);
+        algorithm = group.size() >= 4 ? "trilateration_combo_weighted" : "trilateration";
         if (xz == null) {
-            // 退化路径：信标不足 3 个，或全部组合共线（二维无唯一解）。
-            // 按 1/d² 做距离加权质心，至少能给出沿信标布设方向的可信近似。
+            // 信标数够但几何共线（二维无唯一解）时的兜底：按 1/d² 距离加权质心，
+            // 至少能给出沿信标布设方向的可信近似，不会跳到走廊尽头。
             xz = weightedCentroid(group);
             algorithm = "weighted_centroid";
-            log.warn("三边定位退化（信标数={}），改用距离加权质心近似：({}, {})",
+            log.warn("三边定位退化（信标数={}，几何共线），改用距离加权质心近似：({}, {})",
                     group.size(), xz[0], xz[1]);
-        } else {
-            log.debug("定位解算完成 floorId={} 信标数={} 算法={} 结果=({}, {})",
-                    floorId, group.size(), algorithm, xz[0], xz[1]);
         }
+
+        // 精度估计基于「原始解算点」，不受后续位置平滑影响
+        double accuracy = rmsResidual(xz, group);
+
+        // 位置滑动平均：会话内保留最近 N 次解算结果取均值，抑制单轮 RSSI 抖动导致的坐标跳动。
+        // 代价是位置存在约 (N-1)/2 轮的滞后，对 1 Hz 上报而言约 2 秒，室内步行可接受。
+        if (state != null) {
+            xz = smoothPosition(state, xz);
+        }
+
+        log.debug("定位解算完成 floorId={} 信标数={} 算法={} 精度={}m 结果=({}, {})",
+                floorId, group.size(), algorithm, accuracy, xz[0], xz[1]);
 
         // 高度取参与解算信标的平均高度（表里是 z_pos，对应场景 Y 轴）
         double height = group.stream().mapToDouble(o -> o.beacon.getZPos().doubleValue()).average().orElse(0);
@@ -211,8 +227,46 @@ public class LocateService {
                 .source("ble")
                 .algorithm(algorithm)
                 .beaconCount(group.size())
+                .accuracy(scale(accuracy))
                 .timestamp(LocalDateTime.now())
                 .build();
+    }
+
+    /**
+     * 位置滑动平均：把本次解算点压入会话窗口，返回窗口内均值。
+     * <p>与 RSSI 截尾平均是两级独立的滤波：前者在「信号层」降噪，后者在「坐标层」降噪，
+     * 都对齐联调手册「客户端上报的原始信号需做滑动平均，服务端不得直接拿单帧解算」的要求。</p>
+     */
+    private double[] smoothPosition(SmoothingState state, double[] point) {
+        synchronized (state.positions) {
+            state.positions.addLast(new double[]{point[0], point[1]});
+            while (state.positions.size() > smoothingWindow) {
+                state.positions.removeFirst();
+            }
+            double sumX = 0, sumZ = 0;
+            for (double[] p : state.positions) {
+                sumX += p[0];
+                sumZ += p[1];
+            }
+            int n = state.positions.size();
+            return new double[]{sumX / n, sumZ / n};
+        }
+    }
+
+    /**
+     * 定位精度估计：各信标「观测距离」与「解算点到该信标的几何距离」之差的均方根。
+     * <p>物理含义是本次观测与几何模型的一致程度，残差越小越可信。
+     * 常见量级：布设良好 0.3~0.8 m，遮挡严重 2 m 以上。</p>
+     */
+    private double rmsResidual(double[] point, List<Observation> group) {
+        double sum = 0;
+        for (Observation o : group) {
+            double dx = point[0] - o.beacon.getXPos().doubleValue();
+            double dy = point[1] - o.beacon.getYPos().doubleValue();
+            double r = Math.hypot(dx, dy) - o.distance;
+            sum += r * r;
+        }
+        return Math.sqrt(sum / group.size());
     }
 
     /**

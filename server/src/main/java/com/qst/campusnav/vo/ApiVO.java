@@ -23,7 +23,14 @@ public class ApiVO {
     public static class LoginVO {
         private String token;
         private String tokenType;
+        /** token 有效期（秒） */
         private Long expiresIn;
+        /**
+         * 服务端当前时间（毫秒时间戳）。
+         * <p>客户端用它校正本地时钟，再据此推算 token 剩余有效期，
+         * 避免手机 / PC 时钟漂移导致的「本地认为没过期、服务端已判 401」。</p>
+         */
+        private Long serverTime;
         private Long userId;
         private String username;
         private String realName;
@@ -51,6 +58,11 @@ public class ApiVO {
         private LocalDateTime timestamp;
         /** 参与解算的信标数量 */
         private Integer beaconCount;
+        /**
+         * 解算精度估计（米）：各信标「观测距离」与「到解算点的几何距离」的均方根残差。
+         * <p>残差越大说明观测与几何模型越不一致，客户端可据此决定是否提示用户原地停留重采。</p>
+         */
+        private BigDecimal accuracy;
     }
 
     /** 发起导航返回 */

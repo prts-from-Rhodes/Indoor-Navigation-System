@@ -70,10 +70,13 @@ public class AuthService {
 
     private ApiVO.LoginVO buildLoginVO(User user) {
         String token = jwtUtil.createToken(user.getId(), user.getUsername(), user.getRoleType());
+        // serverTime 用签发时刻，客户端拿它和本地时间做差，算出 token 剩余有效期
+        long issuedAt = System.currentTimeMillis();
         return ApiVO.LoginVO.builder()
                 .token(token)
                 .tokenType("Bearer")
                 .expiresIn(jwtUtil.getExpireMillis() / 1000)
+                .serverTime(issuedAt)
                 .userId(user.getId())
                 .username(user.getUsername())
                 .realName(user.getRealName())

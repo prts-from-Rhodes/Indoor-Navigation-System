@@ -94,4 +94,65 @@ class LocateServiceTest {
                 () -> locateService.locate(List.of(signal)));
         assertEquals(400, ex.getCode());
     }
+
+    @Test
+    @DisplayName("有效信标不足 3 个应抛 400「精度不足」，不返回伪坐标")
+    void fewerThanThreeBeaconsRejected() {
+        when(beaconMapper.selectEnabledByMacs(anyList()))
+                .thenReturn(List.of(beacon(1L, "AA:BB:CC:DD:EE:01", 10.0, 10.0),
+                        beacon(2L, "AA:BB:CC:DD:EE:02", 14.0, 10.0)));
+
+        List<NavDTO.BeaconReportReq.Signal> signals = List.of(
+                signal("AA:BB:CC:DD:EE:01", -60.0),
+                signal("AA:BB:CC:DD:EE:02", -64.0));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> locateService.locate(signals));
+        assertEquals(400, ex.getCode());
+        assertTrue(ex.getMessage().contains("精度不足"),
+                "提示语应包含「精度不足」，实际：" + ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("3 个信标能解算并给出 accuracy")
+    void threeBeaconsProduceAccuracy() {
+        when(beaconMapper.selectEnabledByMacs(anyList()))
+                .thenReturn(List.of(beacon(1L, "AA:BB:CC:DD:EE:01", 10.0, 10.0),
+                        beacon(2L, "AA:BB:CC:DD:EE:02", 14.0, 10.0),
+                        beacon(3L, "AA:BB:CC:DD:EE:03", 12.0, 14.0)));
+
+        List<NavDTO.BeaconReportReq.Signal> signals = List.of(
+                signal("AA:BB:CC:DD:EE:01", -60.0),
+                signal("AA:BB:CC:DD:EE:02", -62.0),
+                signal("AA:BB:CC:DD:EE:03", -64.0));
+
+        var location = locateService.locate(signals);
+
+        assertEquals("trilateration", location.getAlgorithm());
+        assertEquals(3, location.getBeaconCount());
+        assertTrue(location.getAccuracy() != null && location.getAccuracy().signum() >= 0,
+                "accuracy 应为非负数值");
+        // 非共线布设下解算点应落在信标围成的区域内
+        assertTrue(location.getX().doubleValue() > 8 && location.getX().doubleValue() < 16);
+        assertTrue(location.getZ().doubleValue() > 8 && location.getZ().doubleValue() < 16);
+    }
+
+    private static Beacon beacon(Long id, String mac, double x, double y) {
+        Beacon b = new Beacon();
+        b.setId(id);
+        b.setMacAddress(mac);
+        b.setFloorId(2L);
+        b.setXPos(BigDecimal.valueOf(x));
+        b.setYPos(BigDecimal.valueOf(y));
+        b.setZPos(BigDecimal.valueOf(2.0));
+        b.setStatus(1);
+        return b;
+    }
+
+    private static NavDTO.BeaconReportReq.Signal signal(String mac, double rssi) {
+        NavDTO.BeaconReportReq.Signal s = new NavDTO.BeaconReportReq.Signal();
+        s.setMac(mac);
+        s.setRssi(rssi);
+        return s;
+    }
 }

@@ -42,7 +42,9 @@ mybatis:
 campusnav:
   jwt:
     secret: ${JWT_SECRET:campus-nav-indoor-outdoor-navigation-system-jwt-secret-key-2026}
-    expire-hours: 24
+    # 有效期 8 小时（联调手册约定）；需要验证过期链路时可临时设 JWT_EXPIRE_SECONDS=10
+    expire-hours: ${JWT_EXPIRE_HOURS:8}
+    expire-seconds: ${JWT_EXPIRE_SECONDS:0}
     header: Authorization
     prefix: "Bearer "
   # 室内定位：对数距离路径损耗模型参数（来自现场实测）

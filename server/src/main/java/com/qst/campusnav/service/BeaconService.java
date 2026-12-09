@@ -77,29 +77,59 @@ public class BeaconService {
         String mac = dto.getMac().trim().toUpperCase(Locale.ROOT);
         String code = dto.getCode().trim();
 
-        if (beaconMapper.countByMac(mac, dto.getId()) > 0) {
-            throw BusinessException.conflict("该 MAC 已被其他信标占用：" + mac);
-        }
-        if (beaconMapper.countByCode(code, dto.getId()) > 0) {
-            throw BusinessException.conflict("该编号已被其他信标占用：" + code);
-        }
-
         Integer status = dto.getStatus();
         if (status != null && status != STATUS_ENABLED && status != STATUS_DISABLED) {
             throw BusinessException.badRequest("status 取值只能为 1（在网）/ 0（停用）");
         }
 
+        // uk_beacon_mac / uk_beacon_code 对停用记录同样生效，所以必须连停用项一起查，
+        // 否则「停用后重装同一台信标」会绕过校验、最后撞唯一索引。
+        Beacon byMac = beaconMapper.selectByMac(mac);
+        Beacon byCode = beaconMapper.selectByCode(code);
+
+        Long targetId = dto.getId();
+        if (targetId == null) {
+            if (byMac != null && byCode != null && !byMac.getId().equals(byCode.getId())) {
+                throw BusinessException.conflict(
+                        "编号 " + code + " 与 MAC " + mac + " 分属两条不同信标记录，请核对台账");
+            }
+            if (byMac != null && byCode != null) {
+                // 编号与 MAC 同时命中同一条记录 = 同一台信标的「停用后重装」。
+                // 复用原记录而不是新增，否则唯一索引必然冲突；台账里同一台信标也只应有一条。
+                if (Integer.valueOf(STATUS_ENABLED).equals(byMac.getStatus())) {
+                    throw BusinessException.conflict("该 MAC 与编号已存在在网信标，请直接修改：" + code);
+                }
+                targetId = byMac.getId();
+                log.info("信标停用后重新录入，复用原记录 id={} code={} mac={}", targetId, code, mac);
+            } else if (byMac != null) {
+                // 只命中 MAC：说明这个 MAC 属于另一台（停用）信标，不能悄悄改它的编号
+                throw BusinessException.conflict("该 MAC 已被其他信标占用：" + mac);
+            } else if (byCode != null) {
+                throw BusinessException.conflict("该编号已被其他信标占用：" + code);
+            }
+        } else {
+            if (byMac != null && !byMac.getId().equals(targetId)) {
+                throw BusinessException.conflict("该 MAC 已被其他信标占用：" + mac);
+            }
+            if (byCode != null && !byCode.getId().equals(targetId)) {
+                throw BusinessException.conflict("该编号已被其他信标占用：" + code);
+            }
+        }
+
         Beacon beacon;
-        if (dto.getId() == null) {
+        if (targetId == null) {
             beacon = new Beacon();
             beacon.setStatus(status == null ? STATUS_ENABLED : status);
         } else {
-            beacon = beaconMapper.selectById(dto.getId());
+            beacon = beaconMapper.selectById(targetId);
             if (beacon == null) {
-                throw BusinessException.notFound("信标不存在：" + dto.getId());
+                throw BusinessException.notFound("信标不存在：" + targetId);
             }
             if (status != null) {
                 beacon.setStatus(status);
+            } else if (dto.getId() == null) {
+                // 复用的是一条停用记录，语义是「重新上线」，未显式指定时复位为在网
+                beacon.setStatus(STATUS_ENABLED);
             }
         }
 
@@ -114,8 +144,13 @@ public class BeaconService {
             beacon.setInstallDate(dto.getInstallDate());
         }
 
-        if (dto.getId() == null) {
-            beaconMapper.insert(beacon);
+        if (dto.getId() == null && targetId == null) {
+            try {
+                beaconMapper.insert(beacon);
+            } catch (org.springframework.dao.DuplicateKeyException e) {
+                // 并发录入同一 MAC / 编号：前面的 select 拦不住，交给唯一索引兜底
+                throw BusinessException.conflict("该 MAC 或编号已被其他信标占用：" + mac);
+            }
         } else {
             beaconMapper.updateById(beacon);
         }

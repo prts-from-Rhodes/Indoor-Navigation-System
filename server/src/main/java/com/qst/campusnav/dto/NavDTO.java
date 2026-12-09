@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
+import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -60,8 +61,14 @@ public class NavDTO {
         /** 里程（米），为空则由轨迹推算 */
         private BigDecimal mileage;
 
-        /** 轨迹点 JSON 字符串，形如 [{"x":1,"y":2,"z":3,"t":"2026-11-30 10:00:00"}] */
-        private String track;
+        /**
+         * 轨迹点。按联调手册约定传紧凑数组 {@code [[x,z],[x,z],...]}；
+         * 为兼容老客户端，同时接受对象数组 {@code [{"x":..,"z":..},...]}
+         * 与「已序列化好的 JSON 字符串」两种写法。
+         * <p>用 {@link JsonNode} 接收而不是 String，是因为 String 遇到数组会直接
+         * 抛 HttpMessageNotReadableException（500），客户端拿不到任何有效提示。</p>
+         */
+        private JsonNode track;
     }
 
     /** 中断导航 */

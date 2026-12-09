@@ -60,28 +60,19 @@
     </select>
 
     <!--
-      统计占用同一 MAC 的信标数（BR-B1：MAC 全局唯一，是定位观测匹配台账的唯一依据）。
-      excludeId：修改场景传自身 id，避免把自己算成重复。
+      按 MAC 取信标（含停用项）。
+      唯一索引 uk_beacon_mac 对停用记录同样生效，因此这里必须连停用项一起返回，
+      由 Service 判断「被别人占用」还是「自己停用后重装、可以复用」。
     -->
-    <select id="countByMac" resultType="long">
-        SELECT COUNT(1) FROM t_beacon
-         WHERE mac_address = #{mac}
-        <if test="excludeId != null">
-            AND id != #{excludeId}
-        </if>
+    <select id="selectByMac" resultMap="BaseResultMap">
+        SELECT * FROM t_beacon WHERE mac_address = #{mac} LIMIT 1
     </select>
 
     <!--
-      统计占用同一编号的信标数。
-      建表约束 uk_beacon_code 是「全局唯一」（不是楼层内唯一），
-      因此这里按全局校验，与数据库约束保持一致，避免多楼层同名绕过校验后撞唯一索引。
+      按编号取信标（含停用项）。uk_beacon_code 全局唯一（不是楼层内唯一）。
     -->
-    <select id="countByCode" resultType="long">
-        SELECT COUNT(1) FROM t_beacon
-         WHERE code = #{code}
-        <if test="excludeId != null">
-            AND id != #{excludeId}
-        </if>
+    <select id="selectByCode" resultMap="BaseResultMap">
+        SELECT * FROM t_beacon WHERE code = #{code} LIMIT 1
     </select>
 
     <!--

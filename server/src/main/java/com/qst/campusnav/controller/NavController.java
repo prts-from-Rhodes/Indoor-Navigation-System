@@ -54,11 +54,11 @@ public class NavController {
         return Result.ok("导航已中断", navService.abort(req));
     }
 
-    /** 历史记录分页（多级联查：用户 → 记录 → 轨迹点） */
+    /** 历史记录分页（多级联查：用户 → 记录 → 轨迹点），默认每页 20 条 */
     @GetMapping("/history")
     public Result<ApiVO.PageVO<ApiVO.NavHistoryVO>> history(
             @RequestParam(defaultValue = "1") long page,
-            @RequestParam(defaultValue = "10") long size,
+            @RequestParam(defaultValue = "20") long size,
             @RequestParam(required = false) Boolean withTrack) {
         return Result.ok(navService.history(page, size, withTrack));
     }

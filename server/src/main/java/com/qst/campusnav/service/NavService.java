@@ -153,13 +153,11 @@ public class NavService {
     public ApiVO.NavHistoryVO finish(NavDTO.FinishReq req) {
         NavRecord record = requireOwnedOngoing(req.getNavId());
 
-        BigDecimal mileage = req.getMileage();
-        if (mileage == null && StringUtils.hasText(req.getTrack())) {
-            mileage = calcMileage(req.getTrack());
-        }
+        String trackJson = normalizeTrack(req.getTrack());
+        BigDecimal mileage = resolveMileage(req.getMileage(), trackJson, req.getNavId());
 
         LocalDateTime endTime = LocalDateTime.now();
-        int rows = navRecordMapper.finishIfOngoing(req.getNavId(), endTime, mileage, req.getTrack());
+        int rows = navRecordMapper.finishIfOngoing(req.getNavId(), endTime, mileage, trackJson);
         if (rows == 0) {
             throw BusinessException.conflict("该导航已结束，请勿重复提交");
         }
@@ -287,7 +285,67 @@ public class NavService {
     }
 
     /**
+     * 轨迹入库前的归一化：统一存成 JSON 文本，兼容三种入参写法。
+     * <ul>
+     *   <li>数组（手册约定）：{@code [[x,z],...]} 或 {@code [{"x","z"},...]} → 原样序列化</li>
+     *   <li>字符串（老客户端）：{@code "[[x,z],...]"} → 取文本内容</li>
+     * </ul>
+     *
+     * @return 可直接写入 t_nav_record.track_points 的 JSON 文本；无轨迹时返回 {@code null}
+     */
+    private String normalizeTrack(JsonNode track) {
+        if (track == null || track.isNull()) {
+            return null;
+        }
+        if (track.isTextual()) {
+            String text = track.asText().trim();
+            return text.isEmpty() ? null : text;
+        }
+        // 数组 / 对象：原样落库，保证存进去的就是合法 JSON
+        return track.toString();
+    }
+
+    /**
+     * 里程口径（联调手册 5.2）：
+     * <ol>
+     *   <li>有轨迹时以服务端按轨迹推算的里程为准；</li>
+     *   <li>客户端也上报了里程且两者相差未超过 20%，采用客户端值（客户端采样率更高，更贴近真实路径）；</li>
+     *   <li>相差超过 20%，判定客户端上报异常，强制以服务端为准并记 WARN，避免里程被虚报或漏算。</li>
+     * </ol>
+     */
+    private BigDecimal resolveMileage(BigDecimal clientMileage, String trackJson, Long navId) {
+        if (!StringUtils.hasText(trackJson)) {
+            return clientMileage;
+        }
+
+        BigDecimal serverMileage = calcMileage(trackJson);
+        // 轨迹点不足 2 个时服务端算不出里程，只能采信客户端值
+        if (serverMileage.signum() <= 0) {
+            return clientMileage;
+        }
+        if (clientMileage == null) {
+            return serverMileage;
+        }
+
+        BigDecimal diff = clientMileage.subtract(serverMileage).abs();
+        BigDecimal tolerance = serverMileage.multiply(new BigDecimal("0.20"));
+        if (diff.compareTo(tolerance) > 0) {
+            log.warn("里程复核不通过 navId={} 客户端={}m 服务端={}m 偏差超过 20%，以服务端为准",
+                    navId, clientMileage, serverMileage);
+            return serverMileage;
+        }
+        return clientMileage;
+    }
+
+    /**
      * 由轨迹点推算里程：逐点累加平面（x-z）欧氏距离。
+     *
+     * <p>同时兼容两种轨迹格式，避免任何一端改格式时静默算出 0：</p>
+     * <ul>
+     *   <li>紧凑数组（联调手册约定）：{@code [[x,z],[x,z],...]}</li>
+     *   <li>对象数组（早期客户端实现）：{@code [{"x":1,"z":2},...]}</li>
+     * </ul>
+     * <p>无法识别的点会被跳过而不是整段按 0 处理，只有成功解析到至少 2 个点才算里程。</p>
      */
     private BigDecimal calcMileage(String trackJson) {
         try {
@@ -295,14 +353,35 @@ public class NavService {
             if (!arr.isArray() || arr.size() < 2) {
                 return BigDecimal.ZERO;
             }
+
             double total = 0;
-            JsonNode prev = arr.get(0);
-            for (int i = 1; i < arr.size(); i++) {
-                JsonNode cur = arr.get(i);
-                double dx = cur.path("x").asDouble() - prev.path("x").asDouble();
-                double dz = cur.path("z").asDouble() - prev.path("z").asDouble();
-                total += Math.sqrt(dx * dx + dz * dz);
-                prev = cur;
+            int parsed = 0;
+            double prevX = 0, prevZ = 0;
+            for (int i = 0; i < arr.size(); i++) {
+                JsonNode node = arr.get(i);
+                double cx, cz;
+                if (node.isArray() && node.size() >= 2) {
+                    // 紧凑格式：[x, z]
+                    cx = node.get(0).asDouble();
+                    cz = node.get(1).asDouble();
+                } else if (node.isObject() && node.has("x") && node.has("z")) {
+                    // 对象格式：{"x": .., "z": ..}
+                    cx = node.path("x").asDouble();
+                    cz = node.path("z").asDouble();
+                } else {
+                    log.warn("轨迹点格式无法识别，已跳过 index={} 内容={}", i, node);
+                    continue;
+                }
+                if (parsed > 0) {
+                    total += Math.hypot(cx - prevX, cz - prevZ);
+                }
+                prevX = cx;
+                prevZ = cz;
+                parsed++;
+            }
+
+            if (parsed < 2) {
+                return BigDecimal.ZERO;
             }
             return BigDecimal.valueOf(total).setScale(2, RoundingMode.HALF_UP);
         } catch (Exception e) {

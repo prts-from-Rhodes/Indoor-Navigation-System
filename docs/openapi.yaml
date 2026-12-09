@@ -2,16 +2,18 @@ openapi: 3.0.3
 
 info:
   title: 校园室内外一体化导航系统 API
-  version: 1.4.0
+  version: 1.6.0
   description: |
     基于 Unity3D 的校园导航系统服务端接口。
 
-    - 除 `/auth/login`、`/auth/register`、`/health` 外，所有接口需在请求头携带 `Authorization: Bearer <token>`
-    - 统一响应体：`{ "code": 0, "msg": "ok", "data": ... }`
+    - 除 `/auth/login`、`/auth/register`、`/health` 外，所有接口需在请求头携带 `Authorization: Bearer <token>`；
+      token 有效期 8 小时（`expiresIn = 28800`），登录响应含 `serverTime`（毫秒）供客户端校时
+    - 路径前缀 `/api` 可选：`/api/auth/login` 与 `/auth/login` 等价（服务端过滤器统一剥离）
+    - 统一响应体（四段式）：`{ "success": true, "code": 0, "msg": "ok", "data": ... }`
     - 坐标单位米，局部直角坐标系（X 东 / Z 北 / Y 上）
     - 时间格式 `yyyy-MM-dd HH:mm:ss`，时区 `Asia/Shanghai`
     - 数据库字段按《需求分析与系统设计》3.2.1～3.2.3 命名（`poi_name`/`x_pos`/`audit_status` 等），
-      对外 JSON 仍用精简字段名（`name`/`x`/`auditStatus` 由实体映射），前端按本规范取值即可
+      对外 JSON 仍用精简字段名（`name`/`x`/`auditStatus` 由 XML resultMap 映射），前端按本规范取值即可
     - `DELETE /poi/{id}` 语义为**停用**（`audit_status=0`），不是物理删除
     - `DELETE /beacon/{id}` 语义同为**停用**（`status=0`），停用后立即退出定位解算
   contact:
@@ -170,8 +172,11 @@ paths:
         2) 测距 + 高度补偿：d = 10^((P1m - RSSI)/(10*n))，再 d_plane = √(d² - h²)，
            h 为信标 z_pos 与终端离地高度（默认 1.2 m）之差；
         3) 按 floorId 分组，取观测最多的楼层；
-        4) 三边定位：3 信标最小二乘解；≥4 信标枚举 C(n,3) 组合分别解算后按 1/Σd 加权平均；
-        5) 信标不足 3 个或全部组合共线时，退化为 1/d² 距离加权质心。
+        4) 有效信标 < 3 个直接 400「定位精度不足」，不做猜测性定位；
+        5) 三边定位：3 信标最小二乘解；≥4 信标枚举 C(n,3) 组合分别解算后按 1/Σd 加权平均；
+        6) 信标数 ≥3 但全部组合共线时，退化为 1/d² 距离加权质心；
+        7) 位置滑动平均：会话内保留最近 5 次解算坐标取均值，抑制单轮抖动。
+        响应含 accuracy（解算精度估计，单位米）。
         参数均在 application.yml 的 campusnav.locate 下可配置，P1m/n 可用
         tools/calibrate_rssi.py 现场标定。
         高频实时坐标不入库，仅缓存最近一次解算结果供 /nav/location 拉取。
@@ -341,7 +346,7 @@ paths:
           schema:
             type: integer
             format: int64
-            default: 10
+            default: 20
             minimum: 1
             maximum: 200
         - name: withTrack
@@ -894,8 +899,12 @@ components:
   schemas:
     Result:
       type: object
-      required: [code, msg]
+      required: [success, code, msg]
       properties:
+        success:
+          type: boolean
+          description: 成功标志，等价于 code == 0（v1.6 新增，纯增量字段）
+          example: true
         code:
           type: integer
           description: 0 表示成功，其余为错误码
@@ -964,8 +973,13 @@ components:
         expiresIn:
           type: integer
           format: int64
-          description: 有效期（秒）
-          example: 86400
+          description: 有效期（秒），默认 28800（8 小时）
+          example: 28800
+        serverTime:
+          type: integer
+          format: int64
+          description: 服务端签发时刻，毫秒时间戳；客户端据此校正本地时钟（v1.6 新增）
+          example: 1796780034485
         userId:
           type: integer
           format: int64
@@ -1082,14 +1096,20 @@ components:
             本次解算算法（对照 megagao/IndoorPos 实现）：
             trilateration = 3 信标最小二乘三边定位；
             trilateration_combo_weighted = ≥4 信标枚举 C(n,3) 组合后按 1/Σd 加权；
-            weighted_centroid = 信标不足 3 个或共线时的 1/d² 加权质心兜底。
+            weighted_centroid = 信标数 ≥3 但几何共线时的 1/d² 加权质心兜底。
+            信标不足 3 个不再进入本算法，接口直接返回 400「定位精度不足」。
           enum: [trilateration, trilateration_combo_weighted, weighted_centroid]
         timestamp:
           type: string
           format: date-time
         beaconCount:
           type: integer
-          description: 参与解算的信标数量，小于 3 时为退化定位
+          description: 参与解算的信标数量，恒 ≥3（不足 3 个时接口返回 400）
+        accuracy:
+          type: number
+          description: |-
+            解算精度估计（米）：各信标观测距离与到解算点几何距离之差的均方根（v1.6 新增）。
+            布设良好 0.3~0.8 m，遮挡严重可达 2 m 以上；客户端可用于提示重采。
 
     NavFinishReq:
       type: object
@@ -1100,9 +1120,42 @@ components:
           format: int64
         mileage:
           type: number
-          description: 里程（米），不传则由 track 推算
+          description: |-
+            里程（米），可选。传了 track 时：偏差 ≤20% 采用客户端值，
+            >20% 以服务端轨迹推算值为准并记 WARN。
         track:
-          type: string
+          description: |-
+            轨迹点（v1.6：类型放宽为任意 JSON）。推荐紧凑数组 [[x,z],...]；
+            同时兼容对象数组 [{"x","z"},...] 与已序列化的 JSON 字符串。
+          oneOf:
+            - type: array
+              description: 紧凑数组 [[x,z],...]
+              items:
+                type: array
+                minItems: 2
+                maxItems: 2
+                items:
+                  type: number
+              example: [[331.5, 20.43], [335.2, 19.88]]
+            - type: array
+              description: 对象数组（可携带 y 与时间戳）
+              items:
+                type: object
+                properties:
+                  x:
+                    type: number
+                  y:
+                    type: number
+                  z:
+                    type: number
+                  t:
+                    type: string
+              example:
+                - { x: 331.5, y: 18.91, z: 20.43 }
+                - { x: 335.2, y: 18.90, z: 19.88 }
+            - type: string
+              description: 已序列化的 JSON 字符串
+              example: '[[331.5,20.43],[335.2,19.88]]'
           description: 轨迹点 JSON 字符串，形如 [{"x":1,"y":2,"z":3,"t":"..."}]
 
     NavAbortReq:

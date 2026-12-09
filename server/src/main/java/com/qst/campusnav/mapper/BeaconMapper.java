@@ -36,18 +36,19 @@ public interface BeaconMapper {
                                    @Param("includeDisabled") Boolean includeDisabled);
 
     /**
-     * 统计占用同一 MAC 的信标数（BR-B1：MAC 全局唯一，是定位观测匹配台账的唯一依据）。
+     * 按 MAC 取信标（<b>含停用项</b>）。
      *
-     * @param excludeId 修改场景传自身 id，避免把自己算成重复
+     * <p>BR-B1：MAC 全局唯一，是定位观测匹配台账的唯一依据。这里之所以连停用项一起取，
+     * 是因为 {@code uk_beacon_mac} 对停用记录同样生效——只统计在网记录会让「停用后重装」
+     * 绕过校验、最后撞唯一索引报 500。改成取整行后由 Service 判断是「冲突」还是「复用」。</p>
      */
-    long countByMac(@Param("mac") String mac, @Param("excludeId") Long excludeId);
+    Beacon selectByMac(@Param("mac") String mac);
 
     /**
-     * 统计占用同一编号的信标数。
-     * <p>建表约束 {@code uk_beacon_code} 是<b>全局唯一</b>（不是楼层内唯一），
-     * 因此这里按全局校验，与数据库约束保持一致，避免多楼层同名绕过校验后撞唯一索引。</p>
+     * 按编号取信标（<b>含停用项</b>），理由同 {@link #selectByMac}。
+     * <p>建表约束 {@code uk_beacon_code} 是<b>全局唯一</b>（不是楼层内唯一）。</p>
      */
-    long countByCode(@Param("code") String code, @Param("excludeId") Long excludeId);
+    Beacon selectByCode(@Param("code") String code);
 
     /**
      * 停用信标：仅当当前仍在网时置 0，避免重复停用互相覆盖。
